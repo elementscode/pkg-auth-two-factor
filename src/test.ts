@@ -1,0 +1,411 @@
+import { AuthError, Request, ValidationError, db, equal, session, test, throws } from "@elements/app";
+import { User, createUser, currentUser, signIn } from "@elements/identity";
+import { createHash } from "crypto";
+import { configure } from "./configure";
+import { submitSetup, submitTurnOff } from "./forms";
+import { CHALLENGE_MINUTES, MAX_FAILED_CODES, RECOVERY_CODE_COUNT } from "./models";
+import { twoFactorPage, twoFactorSetupPage } from "./pages";
+import { qrPath, qrRows } from "./qr";
+import {
+  beginEnrollment,
+  challenge,
+  checkCode,
+  confirmEnrollment,
+  disable,
+  isEnrolled,
+  isLocked,
+  pendingUserId,
+  verify,
+} from "./services";
+import { QrCode } from "./templates/qr-code";
+import { TwoFactorSetupView } from "./templates/two-factor-setup-view";
+import { TwoFactorView } from "./templates/two-factor-view";
+import { base32Decode, base32Encode, matchingStep, otpauthUri, sha256, stepAt, totp } from "./totp";
+
+/* The secret of the RFC 6238 test values, the ASCII text "12345678901234567890", in base32. */
+const RFC_SECRET = "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ";
+
+/* A fixed moment for the codes in these tests, and the length of a step. */
+const NOW = 1_800_000_000_000;
+const STEP = 30_000;
+
+/* An email no other test file uses, so two files never wait on one row. */
+function uniqueEmail(name: string): string {
+  return `${name}.${crypto.randomUUID().slice(0, 8)}@twofactor.test`;
+}
+
+function makeUser(name: string): User {
+  return createUser({ email: uniqueEmail(name), name });
+}
+
+/* The code an authenticator app shows for a secret at a moment. */
+function appCode(secret: string, ms: number): string {
+  return totp(secret, stepAt(ms));
+}
+
+interface Enrolled {
+  user: User;
+  secret: string;
+  recoveryCodes: string[];
+}
+
+/* A user with two-factor on, confirmed at NOW. */
+function enroll(name: string): Enrolled {
+  const user = makeUser(name);
+  const secret = beginEnrollment(user.id).secret;
+  const recoveryCodes = confirmEnrollment(user.id, appCode(secret, NOW), NOW);
+
+  return { user, secret, recoveryCodes };
+}
+
+/* The challenge token in the URL that challenge returns. */
+function tokenOf(url: string | undefined): string {
+  return new URL(url ?? "", "http://app.test").searchParams.get("challenge") ?? "";
+}
+
+/* A code that is wrong for the secret at a moment. */
+function wrongCode(secret: string, ms: number): string {
+  return appCode(secret, ms) === "000000" ? "111111" : "000000";
+}
+
+test("two-factor", () => {
+  test("totp matches the RFC 6238 test values for SHA-1", () => {
+    equal(totp(RFC_SECRET, stepAt(59_000), 8), "94287082");
+    equal(totp(RFC_SECRET, stepAt(1111111109_000), 8), "07081804");
+    equal(totp(RFC_SECRET, stepAt(1111111111_000), 8), "14050471");
+    equal(totp(RFC_SECRET, stepAt(1234567890_000), 8), "89005924");
+    equal(totp(RFC_SECRET, stepAt(2000000000_000), 8), "69279037");
+    equal(totp(RFC_SECRET, stepAt(20000000000_000), 8), "65353130");
+    equal(totp(RFC_SECRET, stepAt(59_000)), "287082");
+    equal(totp(RFC_SECRET, stepAt(1111111109_000)), "081804");
+  });
+
+  test("base32 matches the RFC 4648 test values and decodes what it encodes", () => {
+    const text = (value: string) => Uint8Array.from(Buffer.from(value, "ascii"));
+
+    equal(base32Encode(text("f")), "MY");
+    equal(base32Encode(text("fo")), "MZXQ");
+    equal(base32Encode(text("foob")), "MZXW6YQ");
+    equal(base32Encode(text("foobar")), "MZXW6YTBOI");
+    equal(base32Encode(text("12345678901234567890")), RFC_SECRET);
+    equal(Buffer.from(base32Decode("mzxw 6ytb oi==")).toString("ascii"), "foobar");
+    equal(Buffer.from(base32Decode(RFC_SECRET)).toString("ascii"), "12345678901234567890");
+  });
+
+  test("matchingStep accepts the previous, current and next step only", () => {
+    const step = stepAt(NOW);
+
+    equal(matchingStep(RFC_SECRET, totp(RFC_SECRET, step - 1), NOW), step - 1);
+    equal(matchingStep(RFC_SECRET, totp(RFC_SECRET, step), NOW), step);
+    equal(matchingStep(RFC_SECRET, totp(RFC_SECRET, step + 1), NOW), step + 1);
+    equal(matchingStep(RFC_SECRET, totp(RFC_SECRET, step - 2), NOW), undefined);
+    equal(matchingStep(RFC_SECRET, totp(RFC_SECRET, step + 2), NOW), undefined);
+  });
+
+  test("beginEnrollment returns a base32 secret and its otpauth address, the same until confirmed", () => {
+    const user = makeUser("ada");
+
+    configure({ issuer: "Example Co" });
+
+    const first = beginEnrollment(user.id);
+    const second = beginEnrollment(user.id);
+
+    configure();
+
+    equal(/^[A-Z2-7]{32}$/.test(first.secret), true);
+    equal(first.uri, otpauthUri("Example Co", user.email, first.secret));
+    equal(first.uri.startsWith(`otpauth://totp/Example%20Co:${encodeURIComponent(user.email)}?secret=${first.secret}&issuer=Example%20Co`), true);
+    equal(second.secret, first.secret);
+    equal(isEnrolled(user.id), false);
+    throws(() => beginEnrollment("00000000-0000-7000-8000-000000000000"));
+  });
+
+  test("confirmEnrollment refuses a wrong code, then returns 10 recovery codes for the right one", () => {
+    const user = makeUser("grace");
+    const secret = beginEnrollment(user.id).secret;
+
+    equal(throws(() => confirmEnrollment(user.id, wrongCode(secret, NOW), NOW)) instanceof ValidationError, true);
+    equal(isEnrolled(user.id), false);
+
+    const codes = confirmEnrollment(user.id, appCode(secret, NOW), NOW);
+
+    equal(codes.length, RECOVERY_CODE_COUNT);
+    equal(new Set(codes).size, RECOVERY_CODE_COUNT);
+    equal(codes.every((code) => /^[a-z2-7]{5}-[a-z2-7]{5}$/.test(code)), true);
+    equal(isEnrolled(user.id), true);
+    throws(() => confirmEnrollment(user.id, appCode(secret, NOW + STEP), NOW + STEP));
+    throws(() => beginEnrollment(user.id));
+  });
+
+  test("the recovery codes are stored as hashes", () => {
+    const { user, recoveryCodes } = enroll("linus");
+
+    const hashes = db.query<{ codeHash: string }>`
+      select codeHash
+      from twoFactor.recoveryCodes
+      where userId = ${user.id}
+    `.all().map((row) => row.codeHash);
+
+    equal(hashes.length, RECOVERY_CODE_COUNT);
+    equal(hashes.some((hash) => recoveryCodes.includes(hash)), false);
+  });
+
+  test("challenge returns nothing for a user who is not enrolled", () => {
+    const user = makeUser("margaret");
+
+    equal(challenge(user), undefined);
+
+    beginEnrollment(user.id);
+
+    equal(challenge(user), undefined, "an unconfirmed secret is not enrolled");
+  });
+
+  test("challenge returns the URL of the code page, and verify signs the user in", () => {
+    const { user, secret } = enroll("ken");
+
+    configure({ path: "/login" });
+
+    const url = challenge(user);
+
+    configure();
+
+    const token = tokenOf(url);
+
+    equal(url?.startsWith("/login/two-factor?challenge="), true);
+    equal(pendingUserId(token), user.id);
+    equal(session.isLoggedIn(), false, "the challenge signs nobody in");
+    equal(verify(appCode(secret, NOW + STEP), token, NOW + STEP).id, user.id);
+    equal(currentUser()?.id, user.id);
+    equal(pendingUserId(token), undefined, "a challenge signs in once");
+  });
+
+  test("verify refuses a wrong code and leaves the user signed out", () => {
+    const { user, secret } = enroll("dennis");
+    const token = tokenOf(challenge(user));
+
+    equal(throws(() => verify(wrongCode(secret, NOW + STEP), token, NOW + STEP)) instanceof ValidationError, true);
+    equal(session.isLoggedIn(), false);
+    equal(pendingUserId(token), user.id);
+  });
+
+  test("verify refuses an unknown, an expired and a used challenge", () => {
+    const { user, secret } = enroll("barbara");
+    const expired = tokenOf(challenge(user));
+    const used = tokenOf(challenge(user));
+
+    db.query`
+      update twoFactor.challenges
+      set expiresAt = now() - interval '1 second'
+      where tokenHash = ${sha256(expired)}
+    `;
+
+    verify(appCode(secret, NOW + STEP), used, NOW + STEP);
+    session.logout();
+
+    equal(throws(() => verify(appCode(secret, NOW + 2 * STEP), expired, NOW + 2 * STEP)) instanceof AuthError, true);
+    equal(throws(() => verify(appCode(secret, NOW + 2 * STEP), used, NOW + 2 * STEP)) instanceof AuthError, true);
+    equal(throws(() => verify(appCode(secret, NOW + 2 * STEP), "no such token", NOW + 2 * STEP)) instanceof AuthError, true);
+    equal(throws(() => verify(appCode(secret, NOW + 2 * STEP), "", NOW + 2 * STEP)) instanceof AuthError, true);
+    equal(session.isLoggedIn(), false);
+  });
+
+  test("a challenge expires", () => {
+    const { user } = enroll("edsger");
+    const token = tokenOf(challenge(user));
+
+    db.query`
+      update twoFactor.challenges
+      set expiresAt = now() - interval '1 second'
+      where userId = ${user.id}
+    `;
+
+    equal(CHALLENGE_MINUTES > 0, true);
+    equal(pendingUserId(token), undefined);
+  });
+
+  test("a code from the app works once", () => {
+    const { user, secret } = enroll("tony");
+    const code = appCode(secret, NOW + STEP);
+
+    equal(checkCode(user.id, appCode(secret, NOW), NOW), false, "the code that confirmed the setup is used");
+    equal(checkCode(user.id, code, NOW + STEP), true);
+    equal(checkCode(user.id, code, NOW + STEP), false);
+    equal(checkCode(user.id, code, NOW + 2 * STEP), false, "still inside the window, still used");
+    equal(checkCode(user.id, appCode(secret, NOW + 2 * STEP), NOW + 2 * STEP), true);
+  });
+
+  test("a recovery code works once, with or without its dash, in any letter case", () => {
+    const { user, recoveryCodes } = enroll("frances");
+
+    equal(checkCode(user.id, recoveryCodes[0], NOW), true);
+    equal(checkCode(user.id, recoveryCodes[0], NOW), false);
+    equal(checkCode(user.id, recoveryCodes[1].replace("-", "").toUpperCase(), NOW), true);
+    equal(checkCode(user.id, "aaaaa-aaaaa", NOW), false);
+
+    const token = tokenOf(challenge(user));
+
+    equal(verify(recoveryCodes[2], token, NOW).id, user.id);
+    equal(currentUser()?.id, user.id);
+  });
+
+  test("wrong codes lock the user's codes, and the lock ends", () => {
+    const { user, secret, recoveryCodes } = enroll("john");
+    const later = NOW + STEP;
+
+    for (let i = 0; i < MAX_FAILED_CODES - 1; i++) {
+      equal(checkCode(user.id, wrongCode(secret, later), later), false);
+    }
+
+    equal(isLocked(user.id), false);
+    equal(checkCode(user.id, wrongCode(secret, later), later), false);
+    equal(isLocked(user.id), true);
+    equal(checkCode(user.id, appCode(secret, later), later), false, "the right code is refused while locked");
+    equal(checkCode(user.id, recoveryCodes[0], later), false, "a recovery code is refused while locked");
+
+    const token = tokenOf(challenge(user));
+
+    equal(throws(() => verify(appCode(secret, later), token, later)).message.includes("Too many wrong codes"), true);
+
+    db.query`
+      update twoFactor.secrets
+      set lockedUntil = now() - interval '1 second'
+      where userId = ${user.id}
+    `;
+
+    equal(isLocked(user.id), false);
+    equal(checkCode(user.id, appCode(secret, later), later), true);
+  });
+
+  test("a correct code clears the count of wrong ones", () => {
+    const { user, secret } = enroll("radia");
+
+    for (let i = 0; i < MAX_FAILED_CODES - 1; i++) {
+      checkCode(user.id, wrongCode(secret, NOW + STEP), NOW + STEP);
+    }
+
+    equal(checkCode(user.id, appCode(secret, NOW + STEP), NOW + STEP), true);
+
+    for (let i = 0; i < MAX_FAILED_CODES - 1; i++) {
+      checkCode(user.id, wrongCode(secret, NOW + 2 * STEP), NOW + 2 * STEP);
+    }
+
+    equal(isLocked(user.id), false);
+  });
+
+  test("disable turns two-factor off and removes the codes", () => {
+    const { user, secret, recoveryCodes } = enroll("leslie");
+    const token = tokenOf(challenge(user));
+
+    disable(user.id);
+
+    equal(isEnrolled(user.id), false);
+    equal(challenge(user), undefined);
+    equal(pendingUserId(token), undefined);
+    equal(checkCode(user.id, appCode(secret, NOW + STEP), NOW + STEP), false);
+    equal(checkCode(user.id, recoveryCodes[0], NOW), false);
+    equal(beginEnrollment(user.id).secret === secret, false, "a new setup gets a new secret");
+  });
+
+  test("the setup forms act on the signed-in user", () => {
+    const user = makeUser("shafi");
+
+    equal(throws(() => submitSetup("000000")) instanceof AuthError, true);
+
+    signIn(user.id);
+
+    const data = twoFactorSetupPage({} as Request);
+
+    equal(data.enrolled, false);
+    equal(data.uri.includes(data.secret), true);
+    equal(data.qr, qrRows(data.uri));
+    equal(submitSetup(appCode(data.secret, Date.now())).length, RECOVERY_CODE_COUNT);
+    equal(twoFactorSetupPage({} as Request), { path: "/account", enrolled: true, secret: "", uri: "", qr: [] });
+    equal(throws(() => submitTurnOff("aaaaa-aaaaa")) instanceof ValidationError, true);
+    equal(isEnrolled(user.id), true);
+  });
+
+  test("submitTurnOff turns two-factor off after a recovery code", () => {
+    const { user, recoveryCodes } = enroll("lynn");
+
+    signIn(user.id);
+    submitTurnOff(recoveryCodes[0]);
+
+    equal(isEnrolled(user.id), false);
+  });
+
+  test("twoFactorSetupPage needs a signed-in user, and twoFactorPage says whether the challenge is live", () => {
+    const { user } = enroll("joan");
+    const token = tokenOf(challenge(user));
+
+    equal(throws(() => twoFactorSetupPage({} as Request)) instanceof AuthError, true);
+    equal(twoFactorPage({ params: { challenge: token } } as unknown as Request), { path: "/account", challenge: token, valid: true });
+    equal(twoFactorPage({ params: {} } as unknown as Request).valid, false);
+  });
+
+  test("qrRows draws the same modules as a reference encoder", () => {
+    // The expected rows and hashes come from a reference QR encoder, byte
+    // mode, error correction level M, for the same text.
+    const hash = (text: string) => createHash("sha256").update(qrRows(text).join("\n")).digest("hex");
+
+    equal(qrRows("hello world"), [
+      "111111100101101111111",
+      "100000100010001000001",
+      "101110101111001011101",
+      "101110101110101011101",
+      "101110101010101011101",
+      "100000101001001000001",
+      "111111101010101111111",
+      "000000001010000000000",
+      "101111100101001111100",
+      "011011010101111111101",
+      "101011110110111001110",
+      "101001000101110011100",
+      "000101111100111000001",
+      "000000001010100011001",
+      "111111100001001000110",
+      "100000101000010101111",
+      "101110101001001100001",
+      "101110101100111111000",
+      "101110101100100100100",
+      "100000100110110011100",
+      "111111101101101010010",
+    ]);
+
+    const uri = otpauthUri("Example Co", "ada@example.test", "JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP");
+
+    equal(qrRows(uri).length, 49);
+    equal(hash(uri), "c7cced1d41a6d91e4cec667cff0790e153aeb69782ad56870ef8c1c8f29f28ee");
+    equal(hash("x".repeat(100)), "898a791db8daf87950e6fd89cebf33096e6b40e0b49b39bdd015fdd3c07d3ec9");
+    equal(hash("x".repeat(213)), "f8a692e420006d88c10e55f6fb2f048c68ad07db0d7c3f134adf4ff3fc04aae2");
+    throws(() => qrRows("x".repeat(214)));
+  });
+
+  test("the QR code is an SVG with one square for each dark module", () => {
+    const rows = qrRows("hello world");
+    const dark = rows.join("").split("1").length - 1;
+    const svg = new QrCode({ rows }).toHtml();
+
+    equal(qrPath(["10", "01"], 0), "M0,0h1v1h-1zM1,1h1v1h-1z");
+    equal(qrPath(rows).split("M").length - 1, dark);
+    equal(svg.includes("<svg"), true);
+    equal(svg.includes("0 0 29 29"), true);
+  });
+
+  test("the views show the code form, the secret and the QR code", () => {
+    const uri = otpauthUri("Example Co", "ada@example.test", RFC_SECRET);
+    const code = new TwoFactorView({ path: "/login", challenge: "t", valid: true }).toHtml();
+    const expired = new TwoFactorView({ path: "/login", challenge: "", valid: false }).toHtml();
+    const setup = new TwoFactorSetupView({ path: "/login", enrolled: false, secret: RFC_SECRET, uri, qr: qrRows(uri) }).toHtml();
+    const on = new TwoFactorSetupView({ path: "/login", enrolled: true, secret: "", uri: "", qr: [] }).toHtml();
+
+    equal(code.includes("<form"), true);
+    equal(code.includes("/login/sign-in"), true);
+    equal(expired.includes("<form"), false);
+    equal(expired.includes("has expired"), true);
+    equal(setup.includes(RFC_SECRET), true);
+    equal(setup.includes("otpauth://totp/Example%20Co"), true);
+    equal(setup.includes("<svg"), true);
+    equal(on.includes("Turn off two-factor"), true);
+    equal(on.includes("<svg"), false);
+  });
+});

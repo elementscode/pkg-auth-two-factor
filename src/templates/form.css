@@ -1,0 +1,30 @@
+/* Rules go in the templates layer, so an app's overrides layer restyles
+   them without editing the package. Only @elements/ui tokens are used. */
+@layer templates {
+  .two-factor-view {
+    inline-size: 100%;
+    max-inline-size: var(--container-md);
+    margin-inline: auto;
+  }
+
+  .two-factor-secret {
+    font-family: var(--font-mono);
+    letter-spacing: 0.08em;
+    overflow-wrap: anywhere;
+  }
+
+  .two-factor-uri {
+    font-size: var(--text-sm);
+    overflow-wrap: anywhere;
+  }
+
+  .two-factor-recovery-codes {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--space-2);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    font-family: var(--font-mono);
+  }
+}

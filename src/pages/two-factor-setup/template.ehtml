@@ -1,0 +1,20 @@
+import { TwoFactorSetupView } from "../../templates/two-factor-setup-view";
+
+<html lang="en" class="page-two-factor-setup" (
+  path: string = "/account",
+  enrolled: boolean = false,
+  secret: string = "",
+  uri: string = "",
+  qr: string[] = [],
+)>
+  <head>
+    <title>Two-factor sign in</title>
+    <meta name="description" content="Turn on sign in with a code from an authenticator app.">
+    <meta name="robots" content="noindex">
+  </head>
+  <body>
+    <main class="container">
+      <TwoFactorSetupView {path} {enrolled} {secret} {uri} {qr} />
+    </main>
+  </body>
+</html>

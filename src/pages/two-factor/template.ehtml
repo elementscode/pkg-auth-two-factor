@@ -1,0 +1,19 @@
+import { TwoFactorView } from "../../templates/two-factor-view";
+
+<html lang="en" class="page-two-factor" (
+  path: string = "/account",
+  challenge: string = "",
+  valid: boolean = true,
+)>
+  <head>
+    <title>Enter your code</title>
+    <meta name="description" content="Enter the code from your authenticator app to finish signing in.">
+    <meta name="robots" content="noindex">
+    <meta name="referrer" content="no-referrer">
+  </head>
+  <body>
+    <main class="container">
+      <TwoFactorView {path} {challenge} {valid} />
+    </main>
+  </body>
+</html>

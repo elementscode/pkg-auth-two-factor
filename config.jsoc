@@ -1,27 +1,30 @@
 {
-  name: "two-factor",
-  version: "1.0.0",
-
+  name: "@elements/two-factor",
+  version: "0.1.0",
   package: {
     peerDependencies: {
-      "@elements/app": "*",
+      "@elements/app": ">=0.34.0",
+      "@elements/identity": ">=0.1.0",
+      "@elements/ui": ">=0.29.0",
     },
-
-    local: ["@elements/app"],
+    local: ["@elements/*"],
   },
-
   resolve: {
     imports: {
       "#config": "./config.jsoc",
     },
-
     exports: {
       ".": "./src/index.ts",
+      "./models": {
+        browser: "./src/models.ts",
+        default: "./src/models.ts",
+      },
+      "./templates/*": "./src/templates/*/index.ehtml",
+      "./router": "./src/router.ts",
     },
   },
-
   database: {
-    name: "two_factor",
+    name: "twofactor",
     host: env("DB_HOST", "127.0.0.1"),
     port: env("DB_PORT", 5433),
     user: env("DB_USER", "postgres"),

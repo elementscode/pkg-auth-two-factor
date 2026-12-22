@@ -1,0 +1,373 @@
+import { AuthError, NotFoundError, ValidationError, db } from "@elements/app";
+import { User, findUser, signIn } from "@elements/identity";
+import { twoFactorOptions } from "./configure";
+import { CHALLENGE_MINUTES, Enrollment, LOCK_MINUTES, MAX_FAILED_CODES, RECOVERY_CODE_COUNT } from "./models";
+import { matchingStep, newRecoveryCode, newSecret, newToken, normalizeRecoveryCode, otpauthUri, sha256 } from "./totp";
+
+interface SecretRow {
+  secret: string;
+  confirmedAt: Date | null;
+  lastStep: number;
+}
+
+const WRONG_CODE = "That code is not right. Check the app and try again.";
+
+function findSecret(userId: string): SecretRow | undefined {
+  return db.query<SecretRow>`
+    select
+      secret,
+      confirmedAt,
+      lastStep::float8 as lastStep
+    from twoFactor.secrets
+    where userId = ${userId}
+  `.first() ?? undefined;
+}
+
+/**
+ * True when the user has turned two-factor on and confirmed it with a code.
+ *
+ * @server
+ */
+export function isEnrolled(userId: string): boolean {
+  return !db.query`
+    select 1
+    from twoFactor.secrets
+    where userId = ${userId}
+      and confirmedAt is not null
+  `.empty();
+}
+
+/**
+ * Starts turning two-factor on for a user: makes their secret and returns
+ * it with the otpauth:// address for the QR code. Nothing is required of
+ * the user until confirmEnrollment. Called again before that, it returns
+ * the same secret. A user who is already enrolled is refused.
+ *
+ * @server
+ */
+export function beginEnrollment(userId: string): Enrollment {
+  const user = findUser(userId);
+
+  if (!user) {
+    throw new NotFoundError("No user has this id.");
+  }
+
+  return db.tx(() => {
+    let row = findSecret(userId);
+
+    if (row && row.confirmedAt) {
+      throw new ValidationError("Two-factor is already on for this user. Turn it off first.");
+    }
+
+    if (!row) {
+      row = db.query<SecretRow>`
+        insert into twoFactor.secrets (
+          userId,
+          secret
+        ) values (
+          ${userId},
+          ${newSecret()}
+        )
+        returning
+          secret,
+          confirmedAt,
+          lastStep::float8 as lastStep
+      `.firstOrThrow();
+    }
+
+    return {
+      secret: row.secret,
+      uri: otpauthUri(twoFactorOptions().issuer, user.email, row.secret),
+    };
+  });
+}
+
+/**
+ * True while a user's codes are locked after too many wrong ones.
+ *
+ * @server
+ */
+export function isLocked(userId: string): boolean {
+  return !db.query`
+    select 1
+    from twoFactor.secrets
+    where userId = ${userId}
+      and lockedUntil > now()
+  `.empty();
+}
+
+/*
+ * Counts a wrong code for a user. A count older than LOCK_MINUTES starts
+ * again at one. The count that reaches MAX_FAILED_CODES locks the user's
+ * codes for LOCK_MINUTES and starts again at zero.
+ */
+function recordFailure(userId: string): void {
+  db.query`
+    update twoFactor.secrets
+    set
+      failedCount = case
+        when lastFailedAt < now() - ${LOCK_MINUTES}::int * interval '1 minute' then 1
+        when failedCount + 1 >= ${MAX_FAILED_CODES}::int then 0
+        else failedCount + 1
+      end,
+      lockedUntil = case
+        when lastFailedAt < now() - ${LOCK_MINUTES}::int * interval '1 minute' then null
+        when failedCount + 1 >= ${MAX_FAILED_CODES}::int then now() + ${LOCK_MINUTES}::int * interval '1 minute'
+        else null
+      end,
+      lastFailedAt = now()
+    where userId = ${userId}
+  `;
+}
+
+/*
+ * True when the code is the app's code for the current time step, the one
+ * before or the one after, and that step is later than the last one
+ * accepted. The step is stored in the same statement that checks it, so of
+ * two requests with one code only the first is accepted.
+ */
+function acceptAppCode(userId: string, secret: string, code: string, ms: number): boolean {
+  const step = matchingStep(secret, code, ms);
+
+  if (step === undefined) {
+    return false;
+  }
+
+  return !db.query`
+    update twoFactor.secrets
+    set lastStep = ${step}
+    where userId = ${userId}
+      and lastStep < ${step}
+    returning userId
+  `.empty();
+}
+
+/* True when the code is an unused recovery code of the user, which is then used up. */
+function acceptRecoveryCode(userId: string, code: string): boolean {
+  return !db.query`
+    update twoFactor.recoveryCodes
+    set usedAt = now()
+    where userId = ${userId}
+      and codeHash = ${sha256(normalizeRecoveryCode(code))}
+      and usedAt is null
+    returning id
+  `.empty();
+}
+
+/**
+ * Checks a code for an enrolled user: a 6 digit code from their app, or one
+ * of their recovery codes. A code from the app is accepted once, and a
+ * recovery code is used up. A wrong code is counted: MAX_FAILED_CODES in a
+ * row lock the user's codes for LOCK_MINUTES, and while locked every code is
+ * false. `ms` is the moment to check at, for tests. It signs nobody in.
+ *
+ * @server
+ */
+export function checkCode(userId: string, code: string, ms: number = Date.now()): boolean {
+  const row = findSecret(userId);
+  const typed = code.trim();
+
+  if (!row || !row.confirmedAt || isLocked(userId)) {
+    return false;
+  }
+
+  const accepted = /^\d{6}$/.test(typed)
+    ? acceptAppCode(userId, row.secret, typed, ms)
+    : acceptRecoveryCode(userId, typed);
+
+  if (!accepted) {
+    recordFailure(userId);
+
+    return false;
+  }
+
+  db.query`
+    update twoFactor.secrets
+    set
+      failedCount = 0,
+      lockedUntil = null
+    where userId = ${userId}
+  `;
+
+  return true;
+}
+
+/**
+ * Finishes turning two-factor on: checks a code from the user's app against
+ * the secret from beginEnrollment, and returns 10 recovery codes. The codes
+ * are returned this once. Only their hashes are stored. `ms` is the moment
+ * to check at, for tests.
+ *
+ * @server
+ */
+export function confirmEnrollment(userId: string, code: string, ms: number = Date.now()): string[] {
+  return db.tx(() => {
+    const row = findSecret(userId);
+
+    if (!row) {
+      throw new ValidationError("Start the setup again.");
+    }
+
+    if (row.confirmedAt) {
+      throw new ValidationError("Two-factor is already on for this user.");
+    }
+
+    const step = matchingStep(row.secret, code.trim(), ms);
+
+    if (step === undefined) {
+      throw new ValidationError({ code: [WRONG_CODE] });
+    }
+
+    db.query`
+      update twoFactor.secrets
+      set
+        confirmedAt = now(),
+        lastStep = ${step},
+        failedCount = 0,
+        lockedUntil = null
+      where userId = ${userId}
+    `;
+
+    db.query`
+      delete from twoFactor.recoveryCodes
+      where userId = ${userId}
+    `;
+
+    const codes: string[] = [];
+
+    for (let i = 0; i < RECOVERY_CODE_COUNT; i++) {
+      const recovery = newRecoveryCode();
+
+      codes.push(recovery);
+
+      db.query`
+        insert into twoFactor.recoveryCodes (
+          userId,
+          codeHash
+        ) values (
+          ${userId},
+          ${sha256(normalizeRecoveryCode(recovery))}
+        )
+      `;
+    }
+
+    return codes;
+  });
+}
+
+/**
+ * Turns two-factor off for a user: removes their secret, their recovery
+ * codes and any code page waiting for them.
+ *
+ * @server
+ */
+export function disable(userId: string): void {
+  db.tx(() => {
+    db.query`
+      delete from twoFactor.challenges
+      where userId = ${userId}
+    `;
+
+    db.query`
+      delete from twoFactor.recoveryCodes
+      where userId = ${userId}
+    `;
+
+    db.query`
+      delete from twoFactor.secrets
+      where userId = ${userId}
+    `;
+  });
+}
+
+/**
+ * What the app passes to the password package's `afterPassword` hook. For a
+ * user who is not enrolled it returns undefined, and the password is
+ * enough. For an enrolled user it stores a challenge and returns the URL of
+ * the code page, which carries the challenge's token. The user is signed in
+ * only when verify accepts a code for that token.
+ *
+ * @server
+ */
+export function challenge(user: User): string | undefined {
+  if (!isEnrolled(user.id)) {
+    return undefined;
+  }
+
+  const token = newToken();
+
+  db.query`
+    insert into twoFactor.challenges (
+      userId,
+      tokenHash,
+      expiresAt
+    ) values (
+      ${user.id},
+      ${sha256(token)},
+      now() + ${CHALLENGE_MINUTES}::int * interval '1 minute'
+    )
+  `;
+
+  return `${twoFactorOptions().path}/two-factor?challenge=${token}`;
+}
+
+/**
+ * The id of the user a challenge token is waiting for. Undefined when the
+ * token was used, has expired, or was never given.
+ *
+ * @server
+ */
+export function pendingUserId(token: string): string | undefined {
+  if (token === "") {
+    return undefined;
+  }
+
+  const row = db.query<{ userId: string }>`
+    select userId
+    from twoFactor.challenges
+    where tokenHash = ${sha256(token)}
+      and usedAt is null
+      and expiresAt > now()
+  `.first();
+
+  return row ? row.userId : undefined;
+}
+
+/**
+ * Checks a code from the app, or a recovery code, for the user a challenge
+ * token is waiting for, then signs them in with identity's signIn and
+ * returns the user. A token signs in once. A wrong code throws a
+ * ValidationError and is counted. `ms` is the moment to check at, for
+ * tests.
+ *
+ * @server
+ */
+export function verify(code: string, token: string, ms: number = Date.now()): User {
+  const userId = pendingUserId(token);
+
+  if (!userId) {
+    throw new AuthError("Sign in again to get a new code page.");
+  }
+
+  if (isLocked(userId)) {
+    throw new ValidationError(`Too many wrong codes. Try again in ${LOCK_MINUTES} minutes.`);
+  }
+
+  if (!checkCode(userId, code, ms)) {
+    throw new ValidationError({ code: [WRONG_CODE] });
+  }
+
+  const used = !db.query`
+    update twoFactor.challenges
+    set usedAt = now()
+    where tokenHash = ${sha256(token)}
+      and usedAt is null
+    returning id
+  `.empty();
+
+  if (!used) {
+    throw new AuthError("Sign in again to get a new code page.");
+  }
+
+  return signIn(userId);
+}
