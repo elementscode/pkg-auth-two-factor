@@ -1,10 +1,13 @@
-import { AuthError, Request, ValidationError, db, equal, session, test, throws } from "@elements/app";
+import { AuthError, Request, Response, ValidationError, db, equal, session, test, throws } from "@elements/app";
 import { User, createUser, currentUser, signIn } from "@elements/identity";
 import { createHash } from "#crypto";
 import { configure } from "./configure";
 import { submitSetup, submitTurnOff } from "./forms";
 import { CHALLENGE_MINUTES, MAX_FAILED_CODES, RECOVERY_CODE_COUNT } from "./models";
-import { twoFactorPage, twoFactorSetupPage } from "./pages";
+import loadTwoFactor from "./pages/two-factor";
+import { TwoFactor } from "./pages/two-factor/template";
+import loadTwoFactorSetup from "./pages/two-factor-setup";
+import { TwoFactorSetup } from "./pages/two-factor-setup/template";
 import { qrPath, qrRows } from "./qr";
 import {
   beginEnrollment,
@@ -18,8 +21,6 @@ import {
   verify,
 } from "./services";
 import { QrCode } from "./templates/qr-code";
-import { TwoFactorSetupView } from "./templates/two-factor-setup-view";
-import { TwoFactorView } from "./templates/two-factor-view";
 import { base32Decode, base32Encode, matchingStep, otpauthUri, sha256, stepAt, totp } from "./totp";
 
 /* The secret of the RFC 6238 test values, the ASCII text "12345678901234567890", in base32. */
@@ -313,13 +314,13 @@ test("two-factor", () => {
 
     signIn(user.id);
 
-    const data = twoFactorSetupPage({} as Request);
+    const data = loadTwoFactorSetup({} as Request, {} as Response);
 
     equal(data.enrolled, false);
     equal(data.uri.includes(data.secret), true);
     equal(data.qr, qrRows(data.uri));
     equal(submitSetup(appCode(data.secret, Date.now())).length, RECOVERY_CODE_COUNT);
-    equal(twoFactorSetupPage({} as Request), { path: "/account", enrolled: true, secret: "", uri: "", qr: [] });
+    equal(loadTwoFactorSetup({} as Request, {} as Response), { title: "Two-Factor", path: "/account", enrolled: true, secret: "", uri: "", qr: [] });
     equal(throws(() => submitTurnOff("aaaaa-aaaaa")) instanceof ValidationError, true);
     equal(isEnrolled(user.id), true);
   });
@@ -333,13 +334,18 @@ test("two-factor", () => {
     equal(isEnrolled(user.id), false);
   });
 
-  test("twoFactorSetupPage needs a signed-in user, and twoFactorPage says whether the challenge is live", () => {
+  test("the setup page needs a signed-in user, and the code page says whether the challenge is live", () => {
     const { user } = enroll("joan");
     const token = tokenOf(challenge(user));
 
-    equal(throws(() => twoFactorSetupPage({} as Request)) instanceof AuthError, true);
-    equal(twoFactorPage({ params: { challenge: token } } as unknown as Request), { path: "/account", challenge: token, valid: true });
-    equal(twoFactorPage({ params: {} } as unknown as Request).valid, false);
+    equal(throws(() => loadTwoFactorSetup({} as Request, {} as Response)) instanceof AuthError, true);
+    equal(loadTwoFactor({ params: { challenge: token } } as unknown as Request, {} as Response), {
+      title: "Enter Your Code",
+      path: "/account",
+      challenge: token,
+      valid: true,
+    });
+    equal(loadTwoFactor({ params: {} } as unknown as Request, {} as Response).valid, false);
   });
 
   test("qrRows draws the same modules as a reference encoder", () => {
@@ -391,12 +397,14 @@ test("two-factor", () => {
     equal(svg.includes("0 0 29 29"), true);
   });
 
-  test("the views show the code form, the secret and the QR code", () => {
+  test("the page templates show the code form, the secret and the QR code", () => {
     const uri = otpauthUri("Example Co", "ada@example.test", RFC_SECRET);
-    const code = new TwoFactorView({ path: "/login", challenge: "t", valid: true }).toHtml();
-    const expired = new TwoFactorView({ path: "/login", challenge: "", valid: false }).toHtml();
-    const setup = new TwoFactorSetupView({ path: "/login", enrolled: false, secret: RFC_SECRET, uri, qr: qrRows(uri) }).toHtml();
-    const on = new TwoFactorSetupView({ path: "/login", enrolled: true, secret: "", uri: "", qr: [] }).toHtml();
+    const codeData = { title: "Enter Your Code", path: "/login", challenge: "t", valid: true };
+    const setupData = { title: "Two-Factor", path: "/login", enrolled: false, secret: RFC_SECRET, uri, qr: qrRows(uri) };
+    const code = new TwoFactor({ data: codeData }).toHtml();
+    const expired = new TwoFactor({ data: { ...codeData, challenge: "", valid: false } }).toHtml();
+    const setup = new TwoFactorSetup({ data: setupData }).toHtml();
+    const on = new TwoFactorSetup({ data: { ...setupData, enrolled: true, secret: "", uri: "", qr: [] } }).toHtml();
 
     equal(code.includes("<form"), true);
     equal(code.includes("/login/sign-in"), true);

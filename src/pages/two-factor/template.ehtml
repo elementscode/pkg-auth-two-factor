@@ -1,19 +1,60 @@
-import { TwoFactorView } from "../../templates/two-factor-view";
+import "../../templates/form.css";
+import { Alert } from "@elements/ui/alert";
+import { Button } from "@elements/ui/button";
+import { Field } from "@elements/ui/field";
+import { Input } from "@elements/ui/input";
+import { sendCode } from "../../rpc";
+import { CodeState, newCodeState, showError } from "../../templates/form";
+import type { TwoFactorData } from "./index";
 
-<html lang="en" class="page-two-factor" (
-  path: string = "/account",
-  challenge: string = "",
-  valid: boolean = true,
+/* On success the server's answer carries a redirect, so the form stays busy. */
+function onSubmit(state: CodeState, challenge: string): void {
+  state.busy = true;
+
+  try {
+    sendCode({ challenge, code: state.code });
+    state.errors = [];
+    state.message = "";
+  } catch (err) {
+    showError(state, err);
+  }
+}
+
+/**
+ * The whole content of the code page: a form that takes the 6 digit code
+ * from the authenticator app, or a recovery code. With `data.valid` false it
+ * says to sign in again. `data` is what the page's `load` returns.
+ */
+<TwoFactor (
+  data: TwoFactorData,
+  private state: CodeState = newCodeState(),
 )>
-  <head>
-    <title>Enter your code</title>
-    <meta name="description" content="Enter the code from your authenticator app to finish signing in.">
-    <meta name="robots" content="noindex">
-    <meta name="referrer" content="no-referrer">
-  </head>
-  <body>
-    <main class="container">
-      <TwoFactorView {path} {challenge} {valid} />
-    </main>
-  </body>
-</html>
+  <section class="two-factor-view stack is-lg">
+    <h1>Enter your code</h1>
+
+    <Alert e:if={!data.valid} variant="warning" description="This page has expired. Sign in again to get a new one." />
+
+    <Alert e:if={state.message} variant="danger" description={state.message} />
+
+    <form e:if={data.valid} class="stack is-md" onsubmit={() => onSubmit(state, data.challenge)}>
+      <Field label="Code"
+             description="The 6 digit code from your authenticator app, or a recovery code."
+             errors={state.errors}
+             required>
+        <Input name="code"
+               value={state.code}
+               inputmode="text"
+               autocomplete="one-time-code"
+               autocapitalize="none"
+               spellcheck="false"
+               autoFocus />
+      </Field>
+
+      <Button type="submit" variant="primary" block loading={state.busy}>Continue</Button>
+    </form>
+
+    <p>
+      <a href={`${data.path}/sign-in`}>Back to sign in</a>
+    </p>
+  </section>
+</TwoFactor>

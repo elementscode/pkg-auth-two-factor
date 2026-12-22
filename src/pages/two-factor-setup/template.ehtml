@@ -1,20 +1,126 @@
-import { TwoFactorSetupView } from "../../templates/two-factor-setup-view";
+import "../../templates/form.css";
+import { Alert } from "@elements/ui/alert";
+import { Button } from "@elements/ui/button";
+import { Field } from "@elements/ui/field";
+import { Input } from "@elements/ui/input";
+import { confirmSetup, turnOff } from "../../rpc";
+import { CodeState, newCodeState, showError } from "../../templates/form";
+import type { TwoFactorSetupData } from "./index";
+import { QrCode } from "../../templates/qr-code";
 
-<html lang="en" class="page-two-factor-setup" (
-  path: string = "/account",
-  enrolled: boolean = false,
-  secret: string = "",
-  uri: string = "",
-  qr: string[] = [],
+/** What the setup page keeps: its code form and what the server answered. */
+export interface SetupState extends CodeState {
+  /** True once two-factor is on. */
+  enrolled: boolean;
+
+  /** The recovery codes, right after the setup was confirmed. */
+  recoveryCodes: string[];
+
+  /** True right after two-factor was turned off. */
+  turnedOff: boolean;
+}
+
+export function newSetupState(enrolled: boolean): SetupState {
+  return { ...newCodeState(), enrolled, recoveryCodes: [], turnedOff: false };
+}
+
+function onConfirm(state: SetupState): void {
+  state.busy = true;
+
+  try {
+    state.recoveryCodes = confirmSetup(state.code);
+    state.enrolled = true;
+    state.code = "";
+    state.errors = [];
+    state.message = "";
+    state.busy = false;
+  } catch (err) {
+    showError(state, err);
+  }
+}
+
+function onTurnOff(state: SetupState): void {
+  state.busy = true;
+
+  try {
+    turnOff(state.code);
+    state.enrolled = false;
+    state.turnedOff = true;
+    state.recoveryCodes = [];
+    state.code = "";
+    state.errors = [];
+    state.message = "";
+    state.busy = false;
+  } catch (err) {
+    showError(state, err);
+  }
+}
+
+/**
+ * The whole content of the setup page. For a user who is not enrolled: the
+ * QR code, the secret as text, the otpauth:// address, and a form that
+ * confirms with a code and then shows the recovery codes. For an enrolled
+ * user: a form that turns two-factor off after a code. `data` is what the
+ * page's `load` returns.
+ */
+<TwoFactorSetup (
+  data: TwoFactorSetupData,
+  private state: SetupState = newSetupState(data.enrolled),
 )>
-  <head>
-    <title>Two-factor sign in</title>
-    <meta name="description" content="Turn on sign in with a code from an authenticator app.">
-    <meta name="robots" content="noindex">
-  </head>
-  <body>
-    <main class="container">
-      <TwoFactorSetupView {path} {enrolled} {secret} {uri} {qr} />
-    </main>
-  </body>
-</html>
+  <section class="two-factor-view stack is-lg">
+    <h1>Two-factor sign in</h1>
+
+    <Alert e:if={state.message} variant="danger" description={state.message} />
+
+    <div e:if={state.recoveryCodes.length > 0} class="stack is-md">
+      <Alert variant="success" role="status" title="Two-factor is on" description="Save these recovery codes. Each one signs you in once if you lose your app. They are not shown again." />
+
+      <ul class="two-factor-recovery-codes">
+        <li e:for={code of state.recoveryCodes}>{code}</li>
+      </ul>
+    </div>
+
+    <Alert e:if={state.turnedOff} variant="neutral" role="status" description={`Two-factor is off. Open ${data.path}/two-factor/setup again to turn it on.`} />
+
+    <div e:if={!state.enrolled && !state.turnedOff && data.qr.length > 0} class="stack is-md">
+      <p>Scan this code with an authenticator app, then type the 6 digit code the app shows.</p>
+
+      <QrCode rows={data.qr} label="QR code for your authenticator app" />
+
+      <div class="stack is-xs">
+        <p>Or type this secret into the app:</p>
+        <p class="two-factor-secret">{data.secret}</p>
+        <p class="two-factor-uri"><a href={data.uri}>{data.uri}</a></p>
+      </div>
+
+      <form class="stack is-md" onsubmit={() => onConfirm(state)}>
+        <Field label="Code" errors={state.errors} required>
+          <Input name="code"
+                 value={state.code}
+                 inputmode="numeric"
+                 autocomplete="one-time-code"
+                 maxlength={6} />
+        </Field>
+
+        <Button type="submit" variant="primary" block loading={state.busy}>Turn on two-factor</Button>
+      </form>
+    </div>
+
+    <div e:if={state.enrolled && state.recoveryCodes.length === 0} class="stack is-md">
+      <p>Two-factor is on. To turn it off, type a code from your app or a recovery code.</p>
+
+      <form class="stack is-md" onsubmit={() => onTurnOff(state)}>
+        <Field label="Code" errors={state.errors} required>
+          <Input name="code"
+                 value={state.code}
+                 inputmode="text"
+                 autocomplete="one-time-code"
+                 autocapitalize="none"
+                 spellcheck="false" />
+        </Field>
+
+        <Button type="submit" variant="danger" block loading={state.busy}>Turn off two-factor</Button>
+      </form>
+    </div>
+  </section>
+</TwoFactorSetup>

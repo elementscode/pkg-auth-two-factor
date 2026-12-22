@@ -2,7 +2,7 @@
  * Plain values from the app's config.jsoc, passed as `config.twoFactor`.
  */
 export interface TwoFactorOptions {
-  /** The path the app mounts `router` at. Links in the pages start with it. */
+  /** The path the app routes the pages under. Links in the pages start with it. */
   path?: string;
 
   /** The name of the app, shown beside the code in an authenticator app. */

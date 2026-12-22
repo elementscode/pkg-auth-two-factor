@@ -27,32 +27,3 @@ export interface CodeForm {
   /** A 6 digit code from the app, or a recovery code. */
   code: string;
 }
-
-/** The attributes of TwoFactorView, returned by twoFactorPage. */
-export interface TwoFactorViewData {
-  /** Where the app mounted the router. Links in the view start with it. */
-  path: string;
-
-  /** The token from the address of the page. */
-  challenge: string;
-
-  /** False when the token was used, has expired, or was never given. */
-  valid: boolean;
-}
-
-/** The attributes of TwoFactorSetupView, returned by twoFactorSetupPage. */
-export interface TwoFactorSetupViewData {
-  path: string;
-
-  /** True when the signed-in user has two-factor on. */
-  enrolled: boolean;
-
-  /** The secret to type into an app by hand. Empty when enrolled. */
-  secret: string;
-
-  /** The otpauth:// address. Empty when enrolled. */
-  uri: string;
-
-  /** The QR code of `uri`, as rows of "1" and "0". Empty when enrolled. */
-  qr: string[];
-}

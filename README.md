@@ -66,41 +66,80 @@ All have the `@server` build tag. Import them from `@elements/two-factor`.
 
 ## Pages and templates
 
-| Route | View | Page function |
-|---|---|---|
-| `<path>/two-factor` | `TwoFactorView` from `@elements/two-factor/templates/two-factor-view` | `twoFactorPage(req)` |
-| `<path>/two-factor/setup` | `TwoFactorSetupView` from `@elements/two-factor/templates/two-factor-setup-view` | `twoFactorSetupPage(req)` |
+The package has no `<html>` page and no router. Each page is a folder with a
+`load` function and a template, and the app routes it from a page of its own.
+`load(req, res)` is the default export of `@elements/two-factor/pages/<folder>`, and
+the data type is exported from the same file. The tag is exported from
+`@elements/two-factor/pages/<folder>/template` and takes one attribute, `data`. Each
+data type has a `title` for the app's `<title>`.
 
-The code page is public and needs the `challenge` value in its address. The
-setup page calls `identity.requireUser()` and throws `AuthError` (401)
-without a signed-in user. It shows the QR code, the secret as text and the
-`otpauth://` address, confirms with a code, and then shows the recovery
-codes. For an enrolled user it turns two-factor off after a code.
+| Page folder | Tag | Data type | Path an app routes it at | What `load` checks |
+|---|---|---|---|---|
+| `pages/two-factor` | `<TwoFactor>` | `TwoFactorData` | `<path>/two-factor` | Whether the `challenge` value in the address is a live challenge. The page is public. |
+| `pages/two-factor-setup` | `<TwoFactorSetup>` | `TwoFactorSetupData` | `<path>/two-factor/setup` | `identity.requireUser()`, which throws `AuthError` (401) without a signed-in user. |
+
+The setup page shows the QR code, the secret as text and the `otpauth://`
+address, confirms with a code, and then shows the recovery codes. For an
+enrolled user it turns two-factor off after a code.
 
 `QrCode` from `@elements/two-factor/templates/qr-code` draws `qrRows(text)`
 as an SVG. Its attributes are `rows` and `label`.
 
-## index.ts
+## The app's files
 
 The `configure` call goes in the app's `setup/packages.ts`, which every process runs: the web server, the job
-worker and tests. The routes go in `index.ts`.
+worker and tests.
 
 ```ts
 import * as twoFactor from "@elements/two-factor";
-import { router as twoFactorRouter } from "@elements/two-factor/router";
 
 password.configure(config.password, {
   afterPassword: (user) => twoFactor.challenge(user),
 });
 
 twoFactor.configure(config.twoFactor, {});
-
-app.route("/account/two-factor/*", twoFactorRouter);
-app.route("/account/*", passwordRouter);
 ```
 
-The mount is `<path>/two-factor/*`. A mounted router answers every address
-under its mount, so this line goes before password's `"/account/*"`.
+Each page is a page of the app, in the app's own layout:
+
+```ts
+// app/pages/account/two-factor/index.ts
+import { Request, Response } from "@elements/app";
+import load from "@elements/two-factor/pages/two-factor";
+import html from "./template";
+
+export default function route(req: Request, res: Response) {
+  return new html({
+    data: load(req, res),
+  });
+}
+```
+
+```ehtml
+// app/pages/account/two-factor/template.ehtml
+import type { TwoFactorData } from "@elements/two-factor/pages/two-factor";
+import { TwoFactor } from "@elements/two-factor/pages/two-factor/template";
+
+<html lang="en" (
+  data: TwoFactorData,
+)>
+  <head>
+    <title>{data.title}</title>
+  </head>
+  <body>
+    <main class="container">
+      <TwoFactor {data} />
+    </main>
+  </body>
+</html>
+```
+
+The routes go in `index.ts`:
+
+```ts
+app.route("/account/two-factor", twoFactorCode);
+app.route("/account/two-factor/setup", twoFactorSetup);
+```
 
 `config.jsoc`:
 
