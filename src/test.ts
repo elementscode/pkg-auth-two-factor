@@ -1,6 +1,6 @@
 import { AuthError, Request, ValidationError, db, equal, session, test, throws } from "@elements/app";
 import { User, createUser, currentUser, signIn } from "@elements/identity";
-import { createHash } from "crypto";
+import { createHash } from "#crypto";
 import { configure } from "./configure";
 import { submitSetup, submitTurnOff } from "./forms";
 import { CHALLENGE_MINUTES, MAX_FAILED_CODES, RECOVERY_CODE_COUNT } from "./models";

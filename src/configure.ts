@@ -25,8 +25,8 @@ const DEFAULTS: Required<TwoFactorOptions> = {
 let options: Required<TwoFactorOptions> = DEFAULTS;
 
 /**
- * Sets the package's options. Call it in the app's index.ts before
- * `app.start(config)`.
+ * Sets the package's options. Call it in the app's setup/packages.ts, which the web
+ * server, the job worker and tests all run.
  *
  * @server
  */

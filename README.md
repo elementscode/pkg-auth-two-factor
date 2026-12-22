@@ -82,6 +82,9 @@ as an SVG. Its attributes are `rows` and `label`.
 
 ## index.ts
 
+The `configure` call goes in the app's `setup/packages.ts`, which every process runs: the web server, the job
+worker and tests. The routes go in `index.ts`.
+
 ```ts
 import * as twoFactor from "@elements/two-factor";
 import { router as twoFactorRouter } from "@elements/two-factor/router";

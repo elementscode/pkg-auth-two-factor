@@ -2,7 +2,7 @@
 // payroll entry in elements/notes/2026-12-22-package-system-issues.md), so
 // crypto is imported by its plain name. Every function here that uses it has
 // the @server build tag.
-import { createHash, createHmac, randomBytes } from "crypto";
+import { createHash, createHmac, randomBytes } from "#crypto";
 
 /* Time-based one-time passwords, RFC 6238: HMAC-SHA1 over a 30 second step. */
 
