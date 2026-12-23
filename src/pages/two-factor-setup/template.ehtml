@@ -68,7 +68,7 @@ function onTurnOff(state: SetupState): void {
   private state: SetupState = newSetupState(data.enrolled),
 )>
   <section class="two-factor-view stack is-lg">
-    <h1>Two-factor sign in</h1>
+    <h1>{data.title}</h1>
 
     <Alert e:if={state.message} variant="danger" description={state.message} />
 

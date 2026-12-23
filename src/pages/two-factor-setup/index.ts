@@ -33,7 +33,7 @@ export interface TwoFactorSetupData {
  */
 export default function load(req: Request, res: Response): TwoFactorSetupData {
   const user = requireUser();
-  const title = "Two-Factor";
+  const title = "Two-factor sign in";
   const path = twoFactorOptions().path;
 
   if (isEnrolled(user.id)) {

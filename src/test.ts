@@ -457,7 +457,7 @@ test("two-factor", () => {
     equal(data.uri.includes(data.secret), true);
     equal(data.qr, qrRows(data.uri));
     equal(submitSetup(appCode(data.secret, Date.now())).length, RECOVERY_CODE_COUNT);
-    equal(loadTwoFactorSetup({} as Request, {} as Response), { title: "Two-Factor", path: "/account", enrolled: true, secret: "", uri: "", qr: [] });
+    equal(loadTwoFactorSetup({} as Request, {} as Response), { title: "Two-factor sign in", path: "/account", enrolled: true, secret: "", uri: "", qr: [] });
     equal(throws(() => submitTurnOff("aaaaa-aaaaa")) instanceof ValidationError, true);
     equal(isEnrolled(user.id), true);
   });
