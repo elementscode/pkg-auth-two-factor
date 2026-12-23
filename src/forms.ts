@@ -1,5 +1,4 @@
 import { ValidationError } from "@elements/app";
-import { authOptions } from "@elements/auth";
 import { CodeForm } from "./models";
 import { checkCode, confirmEnrollment, disable, verify } from "./services";
 
@@ -13,19 +12,17 @@ import { checkCode, confirmEnrollment, disable, verify } from "./services";
 
 /**
  * What the code form does: verifies the code for the challenge, which signs
- * the user in, and returns the URL the browser goes to next, which is the
- * `afterSignIn` option of auth.
+ * the user in. It returns nothing and names no address: the code page then
+ * opens `links.afterSignIn`, which the app's page passed it.
  *
  * @server
  */
-export function submitCode(form: CodeForm): string {
+export function submitCode(form: CodeForm): void {
   if (form.code.trim() === "") {
     throw new ValidationError({ code: ["Enter the code from your app."] });
   }
 
   verify(form.code, form.challenge);
-
-  return authOptions().afterSignIn;
 }
 
 /**

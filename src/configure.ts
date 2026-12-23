@@ -2,9 +2,6 @@
  * Plain values from the app's config.jsoc, passed as `config.authTwoFactor`.
  */
 export interface AuthTwoFactorOptions {
-  /** The path the app routes the pages under. Links in the pages start with it. */
-  path?: string;
-
   /** The name of the app, shown beside the code in an authenticator app. */
   issuer?: string;
 }
@@ -14,7 +11,6 @@ export interface AuthTwoFactorHooks {
 }
 
 const DEFAULTS: Required<AuthTwoFactorOptions> = {
-  path: "/account",
   issuer: "App",
 };
 

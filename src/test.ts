@@ -61,9 +61,14 @@ function enroll(name: string): Enrolled {
   return { user, secret, recoveryCodes };
 }
 
-/* The challenge token in the URL that challenge returns. */
-function tokenOf(url: string | undefined): string {
-  return new URL(url ?? "", "http://app.test").searchParams.get("challenge") ?? "";
+/* The token that challenge returns for an enrolled user. */
+function tokenOf(token: string | undefined): string {
+  return token ?? "";
+}
+
+/* Every address a page links to, in the order of the page. */
+function hrefs(page: string): string[] {
+  return [...page.matchAll(/href='([^']*)'/g)].map((match) => match[1].replace(/&amp;/g, "&"));
 }
 
 /* A code that is wrong for the secret at a moment. */
@@ -163,18 +168,11 @@ test("two-factor", () => {
     equal(challenge(user), undefined, "an unconfirmed secret is not enrolled");
   });
 
-  test("challenge returns the URL of the code page, and verify signs the user in", () => {
+  test("challenge returns a token and no address, and verify signs the user in", () => {
     const { user, secret } = enroll("ken");
+    const token = tokenOf(challenge(user));
 
-    configure({ path: "/login" });
-
-    const url = challenge(user);
-
-    configure();
-
-    const token = tokenOf(url);
-
-    equal(url?.startsWith("/login/two-factor?challenge="), true);
+    equal(/^[A-Za-z0-9_-]{43}$/.test(token), true, "a token of auth's newToken, with no path");
     equal(pendingUserId(token), user.id);
     equal(session.isLoggedIn(), false, "the challenge signs nobody in");
     equal(verify(appCode(secret, NOW + STEP), token, NOW + STEP).id, user.id);
@@ -506,7 +504,7 @@ test("two-factor", () => {
     equal(data.uri.includes(data.secret), true);
     equal(data.qr, qrRows(data.uri));
     equal(confirmSetup(appCode(data.secret, Date.now())).length, RECOVERY_CODE_COUNT);
-    equal(loadTwoFactorSetup({} as Request, {} as Response), { title: "Two-factor sign in", path: "/account", enrolled: true, secret: "", uri: "", qr: [] });
+    equal(loadTwoFactorSetup({} as Request, {} as Response), { title: "Two-factor sign in", enrolled: true, secret: "", uri: "", qr: [] });
     equal(throws(() => turnOff("aaaaa-aaaaa")) instanceof ValidationError, true);
     equal(isEnrolled(user.id), true);
   });
@@ -524,7 +522,7 @@ test("two-factor", () => {
     equal(isEnrolled(user.id), false);
   });
 
-  test("submitCode returns auth's afterSignIn, and the code page links to auth's signInPath", () => {
+  test("submitCode signs the waiting user in and returns no address", () => {
     // submitCode checks the code at the present moment, so the setup is confirmed a minute before it.
     const user = makeUser("radia");
     const secret = beginEnrollment(user.id).secret;
@@ -534,20 +532,9 @@ test("two-factor", () => {
 
     const token = tokenOf(challenge(user));
 
-    auth.configure({ afterSignIn: "/home", signInPath: "/enter" });
+    const answer: unknown = submitCode({ challenge: token, code: appCode(secret, Date.now()) });
 
-    let next = "";
-    let signInPath = "";
-
-    try {
-      next = submitCode({ challenge: token, code: appCode(secret, Date.now()) });
-      signInPath = loadTwoFactor({ params: { challenge: "" } } as unknown as Request, {} as Response).signInPath;
-    } finally {
-      auth.configure();
-    }
-
-    equal(next, "/home");
-    equal(signInPath, "/enter");
+    equal(answer, undefined);
     equal(currentUser()?.id, user.id);
   });
 
@@ -558,8 +545,6 @@ test("two-factor", () => {
     equal(throws(() => loadTwoFactorSetup({} as Request, {} as Response)) instanceof AuthError, true);
     equal(loadTwoFactor({ params: { challenge: token } } as unknown as Request, {} as Response), {
       title: "Enter Your Code",
-      path: "/account",
-      signInPath: "/account/sign-in",
       challenge: token,
       valid: true,
     });
@@ -617,15 +602,27 @@ test("two-factor", () => {
 
   test("the page templates show the code form, the secret and the QR code", () => {
     const uri = otpauthUri("Example Co", "ada@example.test", RFC_SECRET);
-    const codeData = { title: "Enter Your Code", path: "/login", signInPath: "/enter", challenge: "t", valid: true };
-    const setupData = { title: "Two-Factor", path: "/login", enrolled: false, secret: RFC_SECRET, uri, qr: qrRows(uri) };
-    const code = new TwoFactor({ data: codeData }).toHtml();
-    const expired = new TwoFactor({ data: { ...codeData, challenge: "", valid: false } }).toHtml();
-    const setup = new TwoFactorSetup({ data: setupData }).toHtml();
-    const on = new TwoFactorSetup({ data: { ...setupData, enrolled: true, secret: "", uri: "", qr: [] } }).toHtml();
+    const codeData = { title: "Enter Your Code", challenge: "t", valid: true };
+    const codeLinks = { signIn: "/x/enter", afterSignIn: "/x/home" };
+    const setupData = { title: "Two-Factor", enrolled: false, secret: RFC_SECRET, uri, qr: qrRows(uri) };
+    const setupLinks = { setup: "/x/second-step" };
+    const code = new TwoFactor({ data: codeData, links: codeLinks }).toHtml();
+    const expired = new TwoFactor({ data: { ...codeData, challenge: "", valid: false }, links: codeLinks }).toHtml();
+    const setup = new TwoFactorSetup({ data: setupData, links: setupLinks }).toHtml();
+    const on = new TwoFactorSetup({
+      data: { ...setupData, enrolled: true, secret: "", uri: "", qr: [] },
+      links: setupLinks,
+    }).toHtml();
+
+    // Every link of the code page is one the app passed in links.
+    equal(hrefs(code), ["/x/enter"]);
+    equal(hrefs(expired), ["/x/enter"]);
+
+    // The setup page links only to the otpauth:// address, which is no page of the app.
+    equal(hrefs(setup), [uri]);
+    equal(hrefs(on), []);
 
     equal(code.includes("<form"), true);
-    equal(code.includes("/enter"), true);
     equal(expired.includes("<form"), false);
     equal(expired.includes("has expired"), true);
     equal(setup.includes(RFC_SECRET), true);

@@ -5,16 +5,18 @@ import { Field } from "@elements/ui/field";
 import { FormFooter, FormSection } from "@elements/ui/form-section";
 import { Input } from "@elements/ui/input";
 import { PageHeader } from "@elements/ui/page-header";
+import { redirect } from "@elements/app";
 import { sendCode } from "../../rpc";
 import { CodeState, newCodeState, showError } from "../../templates/form";
-import type { TwoFactorData } from "./index";
+import type { TwoFactorData, TwoFactorLinks } from "./index";
 
 /*
- * On success the server's answer carries a redirect. The form is no longer
- * busy once the answer is in, so a person who comes back with the browser's
- * Back button finds a form they can submit.
+ * On success the person is signed in, and the page opens the address the
+ * app's page passed as `links.afterSignIn`. The form is no longer busy once
+ * the answer is in, so a person who comes back with the browser's Back
+ * button finds a form they can submit.
  */
-function onSubmit(state: CodeState, challenge: string): void {
+function onSubmit(state: CodeState, challenge: string, links: TwoFactorLinks): void {
   state.busy = true;
 
   try {
@@ -22,6 +24,7 @@ function onSubmit(state: CodeState, challenge: string): void {
     state.errors = [];
     state.message = "";
     state.busy = false;
+    redirect(links.afterSignIn);
   } catch (err) {
     showError(state, err);
   }
@@ -30,10 +33,13 @@ function onSubmit(state: CodeState, challenge: string): void {
 /**
  * The whole content of the code page: a form that takes the 6 digit code
  * from the authenticator app, or a recovery code. With `data.valid` false it
- * says to sign in again. `data` is what the page's `load` returns.
+ * says to sign in again. `data` is what the page's `load` returns. `links`
+ * is the app's sign-in page and where a signed-in person goes, which the
+ * app's page decides.
  */
 <TwoFactor (
   data: TwoFactorData,
+  links: TwoFactorLinks,
   private state: CodeState = newCodeState(),
 )>
   <section class="auth-two-factor-view stack is-lg">
@@ -43,7 +49,7 @@ function onSubmit(state: CodeState, challenge: string): void {
 
     <Alert e:if={state.message} variant="danger" description={state.message} />
 
-    <form e:if={data.valid} onsubmit={() => onSubmit(state, data.challenge)}>
+    <form e:if={data.valid} onsubmit={() => onSubmit(state, data.challenge, links)}>
       <FormSection>
         <Field label="Code"
                description="The 6 digit code from your authenticator app, or a recovery code."
@@ -65,7 +71,7 @@ function onSubmit(state: CodeState, challenge: string): void {
     </form>
 
     <p>
-      <a href={data.signInPath}>Back to sign in</a>
+      <a href={links.signIn}>Back to sign in</a>
     </p>
   </section>
 </TwoFactor>

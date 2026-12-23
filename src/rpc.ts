@@ -1,16 +1,16 @@
-import { redirect } from "@elements/app";
 import { requireUser } from "@elements/auth";
 import { submitCode, submitSetup, submitTurnOff } from "./forms";
 import { CodeForm } from "./models";
 
 /**
  * Checks the code from the code page and signs the waiting user in. Public:
- * the challenge token says who is waiting.
+ * the challenge token says who is waiting. It sends the browser nowhere:
+ * the page that called it opens the link the app's page passed it.
  *
  * @rpc
  */
 export function sendCode(form: CodeForm): void {
-  redirect(submitCode(form));
+  submitCode(form);
 }
 
 /**

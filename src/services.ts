@@ -309,9 +309,12 @@ export function disable(userId: string): void {
 /**
  * What the app passes to the password package's `afterPassword` hook. For a
  * user who is not enrolled it returns undefined, and the password is
- * enough. For an enrolled user it stores a challenge and returns the URL of
- * the code page, which carries the challenge's token. The user is signed in
- * only when verify accepts a code for that token.
+ * enough. For an enrolled user it stores a challenge and returns the
+ * challenge's token. The app joins the token to the route of its code
+ * page, and the page's `load` reads it from `req.params.challenge`, which
+ * holds a `:challenge` part of the route or a `challenge` value of the
+ * query. The user is signed in only when verify accepts a code for that
+ * token.
  *
  * @server
  */
@@ -334,7 +337,7 @@ export function challenge(user: User): string | undefined {
     )
   `;
 
-  return `${authTwoFactorOptions().path}/two-factor?challenge=${token}`;
+  return token;
 }
 
 /**

@@ -21,21 +21,19 @@ the app does not have it.
 
 ### Config Keys
 
-The package reads one section of the app's `config.jsoc`. Both keys have a
-default and work in development and in production as written here. No key
-holds a secret.
+The package reads one section of the app's `config.jsoc`. Its one key has a
+default and works in development and in production as written here. No key
+holds a secret, a path or a URL.
 
 ```jsoc config.jsoc
 authTwoFactor: {
-  path: "/account",
   issuer: "Services",
 },
 ```
 
-`path` is the path the two pages are under. `issuer` is the name of the app,
-which an authenticator app shows with the code. After a correct code the
-browser goes to the `afterSignIn` key of the `auth` section, and the code
-page links to the `signInPath` key of that section.
+`issuer` is the name of the app, which an authenticator app shows with the
+code. Where the two pages are, and where a person goes after a correct
+code, are routes and links in the app's own code.
 
 ### Setup
 
@@ -55,9 +53,13 @@ The package has two pages: the code page, which a person opens after a
 correct password, and the setup page, where a signed-in person turns
 two-factor on or off. Each is a page of the app, which holds `<html>` and the
 app's layout. This is the code page of `apps/services`. `shellFor`, `Shell`,
-`AuthLayout` and the favicon are files of that scaffold. The setup page is written
-the same way with `two-factor-setup`, `TwoFactorSetup` and
-`TwoFactorSetupData`.
+`AuthLayout` and the favicon are files of that scaffold. The app's template
+passes `links`: every address the package's page leads to. `<TwoFactor>`
+takes `signIn`, the app's sign-in page, and `afterSignIn`, where a person
+goes once the code signed them in. A link left out is a compile error. The
+setup page is written the same way with `two-factor-setup`,
+`TwoFactorSetup` and `TwoFactorSetupData`, and its `links` is
+`{ setup: "/account/two-factor/setup" }`, the address of the page itself.
 
 ```ts app/pages/account/two-factor/index.ts
 import { Request, Response } from "@elements/app";
@@ -92,13 +94,20 @@ import { AuthLayout } from "#app/shared/templates/auth-layout";
   </head>
   <body>
     <AuthLayout>
-      <TwoFactor {data} />
+      <TwoFactor
+        {data}
+        links={{
+          signIn: "/account/sign-in",
+          afterSignIn: "/b",
+        }}
+      />
     </AuthLayout>
   </body>
 </html>
 ```
 
-The routes go in `index.ts`:
+The routes go in `index.ts`, at the paths the app chooses. The package does
+not know them.
 
 ```ts index.ts
 import twoFactorCode from "#app/pages/account/two-factor";
@@ -107,6 +116,13 @@ import twoFactorSetup from "#app/pages/account/two-factor-setup";
 app.route("/account/two-factor", twoFactorCode);
 app.route("/account/two-factor/setup", twoFactorSetup);
 ```
+
+The code page's `load` reads the challenge token from
+`req.params.challenge`, which holds the `challenge` value of the query or a
+`:challenge` part of the route. With the route above, the address of the
+code page for a token is `/account/two-factor?challenge=<token>`. The app
+writes that address once, as `nextStep` in the `links` of its sign-in,
+sign-up and reset pages (see Hooks).
 
 A person opens the code page before a session exists, so the app's middleware
 lets `/account/two-factor` through without a session. The setup page needs a
@@ -125,10 +141,10 @@ The menu entry for the setup page, in the form of the menu list in
 
 The package has no hooks. The app connects it to
 `@elements/auth-password` with the `afterPassword` hook of that package.
-After a correct password, `challenge(user)` returns the address of the code
-page for a user who has set two-factor up, and the person is signed in only
-after a correct code. For a user who has not set two-factor up, `challenge`
-returns nothing and the password signs the person in.
+After a correct password, `challenge(user)` returns a challenge token for a
+user who has set two-factor up, and the person is signed in only after a
+correct code. For a user who has not set two-factor up, `challenge` returns
+nothing and the password signs the person in.
 
 ```ts setup/packages.ts
 import * as authPassword from "@elements/auth-password";
@@ -140,8 +156,24 @@ authPassword.configure(config.authPassword as AuthPasswordOptions, {
 });
 ```
 
-`apps/services` passes `onResetRequested` in the same call. The README of
-`@elements/auth-password` has that hook.
+The sign-in form's answer carries the token, and the sign-in page opens the
+address its `links.nextStep` makes from it. The app's sign-in template
+passes that link, so the path of the code page is written in the app:
+
+```ehtml app/pages/account/sign-in/template.ehtml
+<SignIn
+  {data}
+  links={{
+    forgot: "/account/forgot",
+    signUp: "/account/sign-up",
+    afterSignIn: "/b",
+    nextStep: (challenge) => `/account/two-factor?challenge=${challenge}`,
+  }}
+/>
+```
+
+`apps/services` passes `onResetRequested` in the same `configure` call. The
+README of `@elements/auth-password` has that hook.
 
 ## Tables
 
@@ -186,7 +218,7 @@ disabled, the recovery code is not used up.
 A session exists only after `session.login()`, and a person with a session
 is signed in. So the user who gave the right password is not stored in the
 session. `challenge(user)` stores a row in `authTwoFactor.challenges` and returns
-`<path>/two-factor?challenge=<token>`. The token is 32 random bytes, works
+its token, which the app joins to the route of its code page. The token is 32 random bytes, works
 for 10 minutes and signs in once. `verify(code, token)` checks the code for
 the user of that token and then calls `auth.signIn`. The package declares
 no session field.
@@ -199,14 +231,13 @@ configure(opts?: AuthTwoFactorOptions, hooks?: AuthTwoFactorHooks): void
 
 | Option | Type | Default | Meaning |
 |---|---|---|---|
-| `path` | `string` | `"/account"` | The pages are `<path>/two-factor` and `<path>/two-factor/setup`. |
 | `issuer` | `string` | `"App"` | The app's name, shown with the code in an authenticator app. |
 
 `AuthTwoFactorHooks` has no members.
 
-Two values come from the options of `@elements/auth`, so an app sets each
-once: after a correct code the browser goes to auth's `afterSignIn`, and
-the code page's link to the sign-in page is auth's `signInPath`.
+No option holds a path or a URL. After a correct code the code page opens
+`links.afterSignIn`, and its link to the sign-in page is `links.signIn`.
+The app's page passes both.
 
 ## API
 
@@ -218,7 +249,7 @@ All have the `@server` build tag. Import them from `@elements/auth-two-factor`.
 | `confirmEnrollment(userId, code): string[]` | Checks a code from the app and returns 10 recovery codes, this once. |
 | `isEnrolled(userId): boolean` | True when the user confirmed their setup. |
 | `disable(userId): void` | Removes the user's secret, recovery codes and challenges. |
-| `challenge(user): string \| undefined` | Undefined for a user who is not enrolled. For an enrolled user, the URL of the code page. Pass it to the `afterPassword` hook of `@elements/auth-password`. |
+| `challenge(user): string \| undefined` | Undefined for a user who is not enrolled. For an enrolled user, the token of a new challenge, with no path. Pass it to the `afterPassword` hook of `@elements/auth-password`. |
 | `verify(code, token): User` | Checks a code or a recovery code for the challenge token, then calls `auth.signIn`. Throws a `ValidationError` for a wrong code and an `AuthError` for a token that is used, expired or unknown. |
 | `checkCode(userId, code): boolean` | Checks and uses up a code for an enrolled user, and counts a wrong one. Signs nobody in. |
 | `isLocked(userId): boolean` | True while the user's codes are locked. |
@@ -226,7 +257,7 @@ All have the `@server` build tag. Import them from `@elements/auth-two-factor`.
 | `qrRows(text): string[]` | The QR code of a text: byte mode, error correction level M, up to 213 bytes. One string for each row, "1" for a dark module. |
 | `qrPath(rows, margin?): string` | The SVG path of those rows. |
 | `totp(secret, step, digits?): string` | The code for a base32 secret and a time step. |
-| `submitCode(form): string` | What the code form does. Returns auth's `afterSignIn`. |
+| `submitCode(form): void` | What the code form does: checks the code and signs the waiting user in. It returns no address. |
 | `submitSetup(userId, code): string[]`, `submitTurnOff(userId, code): void` | What the two setup forms do, for the user whose id is given. Neither reads the session. |
 
 ## Pages
@@ -239,13 +270,24 @@ The package has no `<html>` page and no router. Each page is a folder with a
 `load` function and a template, and the app routes it from a page of its own.
 `load(req, res)` is the default export of `@elements/auth-two-factor/pages/<folder>`, and
 the data type is exported from the same file. The tag is exported from
-`@elements/auth-two-factor/pages/<folder>/template` and takes one attribute, `data`. Each
-data type has a `title` for the app's `<title>`.
+`@elements/auth-two-factor/pages/<folder>/template` and takes two attributes, `data`
+and `links`. Each data type has a `title` for the app's `<title>`. The links
+type is exported beside the data type. The paths in the table are examples.
+The app's routes decide them.
 
-| Page folder | Tag | Data type | Path an app routes it at | What `load` checks |
-|---|---|---|---|---|
-| `pages/two-factor` | `<TwoFactor>` | `TwoFactorData` | `<path>/two-factor` | Whether the `challenge` value in the address is a live challenge. The page is public. |
-| `pages/two-factor-setup` | `<TwoFactorSetup>` | `TwoFactorSetupData` | `<path>/two-factor/setup` | `auth.requireUser()`, which throws `AuthError` (401) without a signed-in user. |
+| Page folder | Tag | Data type | Links type | Path an app routes it at | What `load` checks |
+|---|---|---|---|---|---|
+| `pages/two-factor` | `<TwoFactor>` | `TwoFactorData` | `TwoFactorLinks` | `/account/two-factor` | Whether the `challenge` value in the address is a live challenge. The page is public. |
+| `pages/two-factor-setup` | `<TwoFactorSetup>` | `TwoFactorSetupData` | `TwoFactorSetupLinks` | `/account/two-factor/setup` | `auth.requireUser()`, which throws `AuthError` (401) without a signed-in user. |
+
+| Links type | Member | Type | Where it leads |
+|---|---|---|---|
+| `TwoFactorLinks` | `signIn` | `string` | The app's sign-in page. |
+| `TwoFactorLinks` | `afterSignIn` | `string` | Where a person goes once the code signed them in. |
+| `TwoFactorSetupLinks` | `setup` | `string` | The setup page itself, which the page names after two-factor is turned off. |
+
+`sendCode(form)`, the `@rpc` function the code form calls, signs the person
+in and returns nothing. The page then opens `links.afterSignIn`.
 
 The setup page shows the QR code, the secret as text and the `otpauth://`
 address, confirms with a code, and then shows the recovery codes. For an

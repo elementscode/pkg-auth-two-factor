@@ -1,18 +1,22 @@
 import { Request, Response } from "@elements/app";
-import { authOptions } from "@elements/auth";
-import { authTwoFactorOptions } from "../../configure";
 import { pendingUserId } from "../../services";
+
+/**
+ * The addresses the code page links to. The app's page passes them to
+ * `<TwoFactor>` as `links`, so the app's routes decide every one.
+ */
+export interface TwoFactorLinks {
+  /** The app's sign-in page. */
+  signIn: string;
+
+  /** Where a person goes once the code signed them in. */
+  afterSignIn: string;
+}
 
 /** What the code page shows. */
 export interface TwoFactorData {
   /** The page's title, for the app's <title>. */
   title: string;
-
-  /** The path the app routes the package's pages under. Links start with it. */
-  path: string;
-
-  /** The path of the app's sign-in page, from auth's `signInPath` option. */
-  signInPath: string;
 
   /** The token from the address of the page. */
   challenge: string;
@@ -23,17 +27,14 @@ export interface TwoFactorData {
 
 /**
  * Loads the code page. The page is public, so it calls no `authorize`. The
- * challenge token is the `challenge` value of the query. It has a route's
- * signature, so it can call redirect(), throw a not-found error, or set a
- * status, cookie or header.
+ * challenge token is `req.params.challenge`: a `:challenge` part of the
+ * app's route, or the `challenge` value of the query.
  */
 export default function load(req: Request, res: Response): TwoFactorData {
   const token = String(req.params.challenge ?? "");
 
   return {
     title: "Enter Your Code",
-    path: authTwoFactorOptions().path,
-    signInPath: authOptions().signInPath,
     challenge: token,
     valid: pendingUserId(token) !== undefined,
   };

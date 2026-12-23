@@ -1,0 +1,24 @@
+import type { TwoFactorData } from "./pages/two-factor";
+import { TwoFactor } from "./pages/two-factor/template";
+import type { TwoFactorSetupData } from "./pages/two-factor-setup";
+import { TwoFactorSetup } from "./pages/two-factor-setup/template";
+
+/*
+ * The README's examples of the app's pages, written here so the build type
+ * checks them. src/readme.test.ts renders each one. The links are the ones
+ * the README prints.
+ */
+
+<ReadmeTwoFactor (data: TwoFactorData)>
+  <TwoFactor
+    {data}
+    links={{
+      signIn: "/account/sign-in",
+      afterSignIn: "/b",
+    }}
+  />
+</ReadmeTwoFactor>
+
+<ReadmeTwoFactorSetup (data: TwoFactorSetupData)>
+  <TwoFactorSetup {data} links={{ setup: "/account/two-factor/setup" }} />
+</ReadmeTwoFactorSetup>

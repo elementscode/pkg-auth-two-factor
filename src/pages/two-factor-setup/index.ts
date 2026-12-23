@@ -1,16 +1,24 @@
 import { Request, Response } from "@elements/app";
 import { requireUser } from "@elements/auth";
-import { authTwoFactorOptions } from "../../configure";
 import { qrRows } from "../../qr";
 import { beginEnrollment, isEnrolled } from "../../services";
+
+/**
+ * The address the setup page names. The app's page passes it to
+ * `<TwoFactorSetup>` as `links`, so the app's route decides it.
+ */
+export interface TwoFactorSetupLinks {
+  /**
+   * The setup page itself. After two-factor is turned off the page says to
+   * open this address again to turn it on.
+   */
+  setup: string;
+}
 
 /** What the setup page shows. */
 export interface TwoFactorSetupData {
   /** The page's title, for the app's <title>. */
   title: string;
-
-  /** The path the app routes the package's pages under. Links start with it. */
-  path: string;
 
   /** True when the signed-in user has two-factor on. */
   enrolled: boolean;
@@ -34,17 +42,15 @@ export interface TwoFactorSetupData {
 export default function load(req: Request, res: Response): TwoFactorSetupData {
   const user = requireUser();
   const title = "Two-factor sign in";
-  const path = authTwoFactorOptions().path;
 
   if (isEnrolled(user.id)) {
-    return { title, path, enrolled: true, secret: "", uri: "", qr: [] };
+    return { title, enrolled: true, secret: "", uri: "", qr: [] };
   }
 
   const enrollment = beginEnrollment(user.id);
 
   return {
     title,
-    path,
     enrolled: false,
     secret: enrollment.secret,
     uri: enrollment.uri,

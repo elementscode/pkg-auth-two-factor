@@ -7,7 +7,7 @@ import { Input } from "@elements/ui/input";
 import { PageHeader } from "@elements/ui/page-header";
 import { confirmSetup, turnOff } from "../../rpc";
 import { CodeState, newCodeState, showError } from "../../templates/form";
-import type { TwoFactorSetupData } from "./index";
+import type { TwoFactorSetupData, TwoFactorSetupLinks } from "./index";
 import { QrCode } from "../../templates/qr-code";
 
 /** What the setup page keeps: its code form and what the server answered. */
@@ -63,10 +63,12 @@ function onTurnOff(state: SetupState): void {
  * QR code, the secret as text, the otpauth:// address, and a form that
  * confirms with a code and then shows the recovery codes. For an enrolled
  * user: a form that turns two-factor off after a code. `data` is what the
- * page's `load` returns.
+ * page's `load` returns. `links` holds the address of this page, which the
+ * app's page decides and the page names after two-factor is turned off.
  */
 <TwoFactorSetup (
   data: TwoFactorSetupData,
+  links: TwoFactorSetupLinks,
   private state: SetupState = newSetupState(data.enrolled),
 )>
   <section class="auth-two-factor-view stack is-lg">
@@ -82,7 +84,7 @@ function onTurnOff(state: SetupState): void {
       </ul>
     </div>
 
-    <Alert e:if={state.turnedOff} variant="neutral" role="status" description={`Two-factor is off. Open ${data.path}/two-factor/setup again to turn it on.`} />
+    <Alert e:if={state.turnedOff} variant="neutral" role="status" description={`Two-factor is off. Open ${links.setup} again to turn it on.`} />
 
     <div e:if={!state.enrolled && !state.turnedOff && data.qr.length > 0} class="stack is-md">
       <p>Scan this code with an authenticator app, then type the 6 digit code the app shows.</p>
