@@ -7,16 +7,16 @@ connects the two with password's `afterPassword` hook.
 
 ## Tables
 
-Schema `twoFactor`.
+Schema `authTwoFactor`.
 
 | Table | Columns | Keys and references |
 |---|---|---|
-| `twoFactor.secrets` | `userId`, `createdAt`, `updatedAt`, `secret`, `confirmedAt`, `lastStep`, `failedCount`, `lastFailedAt`, `lockedUntil` | Primary key `userId`, which references `auth.users` with `on delete cascade`. Checks refuse an empty `secret`, a negative `lastStep` and a negative `failedCount`. `confirmedAt` is null until the user types a first code. `lastFailedAt` is null until the first wrong code. `lockedUntil` is null when the codes are not locked. |
-| `twoFactor.recoveryCodes` | `id`, `createdAt`, `updatedAt`, `userId`, `codeHash`, `usedAt` | Primary key `id`. `userId` references `twoFactor.secrets` with `on delete cascade`. `(userId, codeHash)` is unique. `codeHash` is not empty. `usedAt` is null until the code is used. |
-| `twoFactor.challenges` | `id`, `createdAt`, `updatedAt`, `userId`, `tokenHash`, `expiresAt`, `usedAt` | Primary key `id`. `userId` references `twoFactor.secrets` with `on delete cascade` and has an index. `tokenHash` is unique and not empty. A check refuses an `expiresAt` that is not after `createdAt`. `usedAt` is null until a code signs the user in with the token. |
+| `authTwoFactor.secrets` | `userId`, `createdAt`, `updatedAt`, `secret`, `confirmedAt`, `lastStep`, `failedCount`, `lastFailedAt`, `lockedUntil` | Primary key `userId`, which references `auth.users` with `on delete cascade`. Checks refuse an empty `secret`, a negative `lastStep` and a negative `failedCount`. `confirmedAt` is null until the user types a first code. `lastFailedAt` is null until the first wrong code. `lockedUntil` is null when the codes are not locked. |
+| `authTwoFactor.recoveryCodes` | `id`, `createdAt`, `updatedAt`, `userId`, `codeHash`, `usedAt` | Primary key `id`. `userId` references `authTwoFactor.secrets` with `on delete cascade`. `(userId, codeHash)` is unique. `codeHash` is not empty. `usedAt` is null until the code is used. |
+| `authTwoFactor.challenges` | `id`, `createdAt`, `updatedAt`, `userId`, `tokenHash`, `expiresAt`, `usedAt` | Primary key `id`. `userId` references `authTwoFactor.secrets` with `on delete cascade` and has an index. `tokenHash` is unique and not empty. A check refuses an `expiresAt` that is not after `createdAt`. `usedAt` is null until a code signs the user in with the token. |
 
 A recovery code and a challenge reference the user's row of
-`twoFactor.secrets`, so Postgres refuses either for a user with no secret,
+`authTwoFactor.secrets`, so Postgres refuses either for a user with no secret,
 and deleting the secret deletes both. `disable(userId)` deletes the secret.
 
 No column holds a fixed set of values, so the package has no enum type.
@@ -33,7 +33,7 @@ The rule that counts a wrong code and sets the lock is the Postgres function
 the two numbers this package passes to it.
 
 `checkCode` checks the lock, checks the code and counts a wrong one in one
-transaction that holds a lock on the user's row of `twoFactor.secrets`. Codes
+transaction that holds a lock on the user's row of `authTwoFactor.secrets`. Codes
 sent for one user at the same moment are checked one after the other, the
 fifth wrong one locks the codes, and no code after it is checked until the
 lock ends. Call `checkCode` outside a `db.tx()` that is rolled back for a
@@ -47,7 +47,7 @@ disabled, the recovery code is not used up.
 
 A session exists only after `session.login()`, and a person with a session
 is signed in. So the user who gave the right password is not stored in the
-session. `challenge(user)` stores a row in `twoFactor.challenges` and returns
+session. `challenge(user)` stores a row in `authTwoFactor.challenges` and returns
 `<path>/two-factor?challenge=<token>`. The token is 32 random bytes, works
 for 10 minutes and signs in once. `verify(code, token)` checks the code for
 the user of that token and then calls `auth.signIn`. The package declares

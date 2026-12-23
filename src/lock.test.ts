@@ -54,7 +54,7 @@ function failuresOf(user: User): Failures {
     select
       failedCount,
       coalesce(lockedUntil > now(), false) as locked
-    from twoFactor.secrets
+    from authTwoFactor.secrets
     where userId = ${user.id}
   `.firstOrThrow();
 }

@@ -18,7 +18,7 @@ function findSecret(userId: string): SecretRow | undefined {
       secret,
       confirmedAt,
       lastStep::float8 as lastStep
-    from twoFactor.secrets
+    from authTwoFactor.secrets
     where userId = ${userId}
   `.first() ?? undefined;
 }
@@ -40,7 +40,7 @@ function lockSecret(userId: string): LockedSecretRow | undefined {
       confirmedAt,
       lastStep::float8 as lastStep,
       coalesce(lockedUntil > now(), false) as locked
-    from twoFactor.secrets
+    from authTwoFactor.secrets
     where userId = ${userId}
     for update
   `.first() ?? undefined;
@@ -54,7 +54,7 @@ function lockSecret(userId: string): LockedSecretRow | undefined {
 export function isEnrolled(userId: string): boolean {
   return !db.query`
     select 1
-    from twoFactor.secrets
+    from authTwoFactor.secrets
     where userId = ${userId}
       and confirmedAt is not null
   `.empty();
@@ -84,7 +84,7 @@ export function beginEnrollment(userId: string): Enrollment {
 
     if (!row) {
       row = db.query<SecretRow>`
-        insert into twoFactor.secrets (
+        insert into authTwoFactor.secrets (
           userId,
           secret
         ) values (
@@ -113,7 +113,7 @@ export function beginEnrollment(userId: string): Enrollment {
 export function isLocked(userId: string): boolean {
   return !db.query`
     select 1
-    from twoFactor.secrets
+    from authTwoFactor.secrets
     where userId = ${userId}
       and lockedUntil > now()
   `.empty();
@@ -128,7 +128,7 @@ export function isLocked(userId: string): boolean {
  */
 function recordFailure(userId: string): void {
   db.query`
-    update twoFactor.secrets s
+    update authTwoFactor.secrets s
     set
       (failedCount, lockedUntil) = (
         select
@@ -161,7 +161,7 @@ function acceptAppCode(userId: string, secret: string, code: string, ms: number)
   }
 
   return !db.query`
-    update twoFactor.secrets
+    update authTwoFactor.secrets
     set lastStep = ${step}
     where userId = ${userId}
       and lastStep < ${step}
@@ -172,7 +172,7 @@ function acceptAppCode(userId: string, secret: string, code: string, ms: number)
 /* True when the code is an unused recovery code of the user, which is then used up. */
 function acceptRecoveryCode(userId: string, code: string): boolean {
   return !db.query`
-    update twoFactor.recoveryCodes
+    update authTwoFactor.recoveryCodes
     set usedAt = now()
     where userId = ${userId}
       and codeHash = ${hashToken(normalizeRecoveryCode(code))}
@@ -189,7 +189,7 @@ function acceptRecoveryCode(userId: string, code: string): boolean {
  * false. `ms` is the moment to check at, for tests. It signs nobody in.
  *
  * The lock check, the code check and the count are one transaction that
- * holds a lock on the user's row of twoFactor.secrets, so codes sent for
+ * holds a lock on the user's row of authTwoFactor.secrets, so codes sent for
  * one user at the same moment are checked one after the other, and none is
  * checked once the codes are locked. A caller that calls this inside its
  * own `db.tx()` must not throw for a wrong code inside that transaction,
@@ -218,7 +218,7 @@ export function checkCode(userId: string, code: string, ms: number = Date.now())
     }
 
     db.query`
-      update twoFactor.secrets
+      update authTwoFactor.secrets
       set
         failedCount = 0,
         lockedUntil = null
@@ -256,7 +256,7 @@ export function confirmEnrollment(userId: string, code: string, ms: number = Dat
     }
 
     db.query`
-      update twoFactor.secrets
+      update authTwoFactor.secrets
       set
         confirmedAt = now(),
         lastStep = ${step},
@@ -266,7 +266,7 @@ export function confirmEnrollment(userId: string, code: string, ms: number = Dat
     `;
 
     db.query`
-      delete from twoFactor.recoveryCodes
+      delete from authTwoFactor.recoveryCodes
       where userId = ${userId}
     `;
 
@@ -278,7 +278,7 @@ export function confirmEnrollment(userId: string, code: string, ms: number = Dat
       codes.push(recovery);
 
       db.query`
-        insert into twoFactor.recoveryCodes (
+        insert into authTwoFactor.recoveryCodes (
           userId,
           codeHash
         ) values (
@@ -301,7 +301,7 @@ export function confirmEnrollment(userId: string, code: string, ms: number = Dat
  */
 export function disable(userId: string): void {
   db.query`
-    delete from twoFactor.secrets
+    delete from authTwoFactor.secrets
     where userId = ${userId}
   `;
 }
@@ -323,7 +323,7 @@ export function challenge(user: User): string | undefined {
   const token = newToken();
 
   db.query`
-    insert into twoFactor.challenges (
+    insert into authTwoFactor.challenges (
       userId,
       tokenHash,
       expiresAt
@@ -350,7 +350,7 @@ export function pendingUserId(token: string): string | undefined {
 
   const row = db.query<{ userId: string }>`
     select userId
-    from twoFactor.challenges
+    from authTwoFactor.challenges
     where tokenHash = ${hashToken(token)}
       and usedAt is null
       and expiresAt > now()
@@ -388,7 +388,7 @@ export function verify(code: string, token: string, ms: number = Date.now()): Us
     }
 
     const used = !db.query`
-      update twoFactor.challenges
+      update authTwoFactor.challenges
       set usedAt = now()
       where tokenHash = ${hashToken(token)}
         and usedAt is null

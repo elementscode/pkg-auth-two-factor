@@ -145,7 +145,7 @@ test("two-factor", () => {
 
     const hashes = db.query<{ codeHash: string }>`
       select codeHash
-      from twoFactor.recoveryCodes
+      from authTwoFactor.recoveryCodes
       where userId = ${user.id}
     `.all().map((row) => row.codeHash);
 
@@ -207,7 +207,7 @@ test("two-factor", () => {
 
     const row = db.query<{ failedCount: number }>`
       select failedCount
-      from twoFactor.secrets
+      from authTwoFactor.secrets
       where userId = ${user.id}
     `.firstOrThrow();
 
@@ -243,7 +243,7 @@ test("two-factor", () => {
     const used = tokenOf(challenge(user));
 
     db.query`
-      update twoFactor.challenges
+      update authTwoFactor.challenges
       set
         createdAt = now() - interval '1 hour',
         expiresAt = now() - interval '1 second'
@@ -265,7 +265,7 @@ test("two-factor", () => {
     const token = tokenOf(challenge(user));
 
     db.query`
-      update twoFactor.challenges
+      update authTwoFactor.challenges
       set
         createdAt = now() - interval '1 hour',
         expiresAt = now() - interval '1 second'
@@ -320,7 +320,7 @@ test("two-factor", () => {
     equal(throws(() => verify(appCode(secret, later), token, later)).message.includes("Too many wrong codes"), true);
 
     db.query`
-      update twoFactor.secrets
+      update authTwoFactor.secrets
       set lockedUntil = now() - interval '1 second'
       where userId = ${user.id}
     `;
@@ -365,8 +365,8 @@ test("two-factor", () => {
     challenge(user);
     disable(user.id);
 
-    equal(db.query`select 1 from twoFactor.recoveryCodes where userId = ${user.id}`.empty(), true);
-    equal(db.query`select 1 from twoFactor.challenges where userId = ${user.id}`.empty(), true);
+    equal(db.query`select 1 from authTwoFactor.recoveryCodes where userId = ${user.id}`.empty(), true);
+    equal(db.query`select 1 from authTwoFactor.challenges where userId = ${user.id}`.empty(), true);
   });
 
   test("deleting a user removes their secret, recovery codes and challenges", () => {
@@ -375,9 +375,9 @@ test("two-factor", () => {
     challenge(user);
     db.query`delete from auth.users where id = ${user.id}`;
 
-    equal(db.query`select 1 from twoFactor.secrets where userId = ${user.id}`.empty(), true);
-    equal(db.query`select 1 from twoFactor.recoveryCodes where userId = ${user.id}`.empty(), true);
-    equal(db.query`select 1 from twoFactor.challenges where userId = ${user.id}`.empty(), true);
+    equal(db.query`select 1 from authTwoFactor.secrets where userId = ${user.id}`.empty(), true);
+    equal(db.query`select 1 from authTwoFactor.recoveryCodes where userId = ${user.id}`.empty(), true);
+    equal(db.query`select 1 from authTwoFactor.challenges where userId = ${user.id}`.empty(), true);
   });
 
   test("the database refuses a recovery code or a challenge for a user with no secret", () => {
@@ -385,14 +385,14 @@ test("two-factor", () => {
 
     throws(() => {
       db.query`
-        insert into twoFactor.recoveryCodes (userId, codeHash)
+        insert into authTwoFactor.recoveryCodes (userId, codeHash)
         values (${user.id}, ${hashToken("code")})
       `;
     });
 
     throws(() => {
       db.query`
-        insert into twoFactor.challenges (userId, tokenHash, expiresAt)
+        insert into authTwoFactor.challenges (userId, tokenHash, expiresAt)
         values (${user.id}, ${hashToken(crypto.randomUUID())}, now() + interval '1 minute')
       `;
     });
@@ -402,41 +402,41 @@ test("two-factor", () => {
     const { user, recoveryCodes } = enroll("constraints");
 
     throws(() => {
-      db.query`update twoFactor.secrets set secret = '' where userId = ${user.id}`;
+      db.query`update authTwoFactor.secrets set secret = '' where userId = ${user.id}`;
     });
 
     throws(() => {
-      db.query`update twoFactor.secrets set failedCount = -1 where userId = ${user.id}`;
+      db.query`update authTwoFactor.secrets set failedCount = -1 where userId = ${user.id}`;
     });
 
     throws(() => {
-      db.query`update twoFactor.secrets set lastStep = -1 where userId = ${user.id}`;
+      db.query`update authTwoFactor.secrets set lastStep = -1 where userId = ${user.id}`;
     });
 
     throws(() => {
       db.query`
-        insert into twoFactor.recoveryCodes (userId, codeHash)
+        insert into authTwoFactor.recoveryCodes (userId, codeHash)
         values (${user.id}, ${hashToken(normalizeRecoveryCode(recoveryCodes[0]))})
       `;
     });
 
     throws(() => {
       db.query`
-        insert into twoFactor.recoveryCodes (userId, codeHash)
+        insert into authTwoFactor.recoveryCodes (userId, codeHash)
         values (${user.id}, '')
       `;
     });
 
     throws(() => {
       db.query`
-        insert into twoFactor.challenges (userId, tokenHash, expiresAt)
+        insert into authTwoFactor.challenges (userId, tokenHash, expiresAt)
         values (${user.id}, ${hashToken(crypto.randomUUID())}, now() - interval '1 minute')
       `;
     });
 
     throws(() => {
       db.query`
-        insert into twoFactor.challenges (userId, tokenHash, expiresAt)
+        insert into authTwoFactor.challenges (userId, tokenHash, expiresAt)
         values (${user.id}, '', now() + interval '1 minute')
       `;
     });
@@ -454,7 +454,7 @@ test("two-factor", () => {
       select
         failedCount,
         lockedUntil is not null as locked
-      from twoFactor.secrets
+      from authTwoFactor.secrets
       where userId = ${user.id}
     `.firstOrThrow();
 
@@ -466,7 +466,7 @@ test("two-factor", () => {
       select
         failedCount,
         round(extract(epoch from lockedUntil - now()) / 60)::int as minutes
-      from twoFactor.secrets
+      from authTwoFactor.secrets
       where userId = ${user.id}
     `.firstOrThrow();
 
@@ -482,7 +482,7 @@ test("two-factor", () => {
     }
 
     db.query`
-      update twoFactor.secrets
+      update authTwoFactor.secrets
       set lastFailedAt = now() - interval '1 hour'
       where userId = ${user.id}
     `;

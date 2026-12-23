@@ -1,23 +1,23 @@
 -- create two factor
 --
 -- Codes from an authenticator app for the users of @elements/auth, in
--- their own schema. twoFactor.secrets holds the secret each user's app makes
--- codes from. twoFactor.recoveryCodes holds the hashes of the codes a user
--- keeps for when the app is lost. twoFactor.challenges holds a user who gave
--- the right password and has not yet given a code.
+-- their own schema. authTwoFactor.secrets holds the secret each user's app
+-- makes codes from. authTwoFactor.recoveryCodes holds the hashes of the
+-- codes a user keeps for when the app is lost. authTwoFactor.challenges
+-- holds a user who gave the right password and has not yet given a code.
 --
 -- A recovery code and a challenge exist only for a user who has a secret,
--- so both reference twoFactor.secrets and go when the secret does. The
+-- so both reference authTwoFactor.secrets and go when the secret does. The
 -- secret references auth.users and goes when the user does.
 --
 -- Every statement can run twice without error. The tables are in the
--- twoFactor schema. The names outside it are auth.users and
+-- authTwoFactor schema. The names outside it are auth.users and
 -- auth.countFailure, the one definition of the lock rule, which the
 -- package calls when it counts a wrong code.
 
-create schema if not exists twoFactor;
+create schema if not exists authTwoFactor;
 
-create or replace function twoFactor.touchUpdatedAt()
+create or replace function authTwoFactor.touchUpdatedAt()
 returns trigger
 language plpgsql
 as $$
@@ -27,7 +27,7 @@ begin
 end;
 $$;
 
-create table if not exists twoFactor.secrets (
+create table if not exists authTwoFactor.secrets (
   userId uuid primary key references auth.users (id) on delete cascade,
   createdAt timestamptz not null default now(),
   updatedAt timestamptz not null default now(),
@@ -55,16 +55,16 @@ create table if not exists twoFactor.secrets (
 );
 
 create or replace trigger secretsTouchUpdatedAt
-  before update on twoFactor.secrets
-  for each row execute function twoFactor.touchUpdatedAt();
+  before update on authTwoFactor.secrets
+  for each row execute function authTwoFactor.touchUpdatedAt();
 
-create table if not exists twoFactor.recoveryCodes (
+create table if not exists authTwoFactor.recoveryCodes (
   id uuid primary key default uuidGenerateV7(),
   createdAt timestamptz not null default now(),
   updatedAt timestamptz not null default now(),
 
   -- The codes are part of the user's secret, and go when it does.
-  userId uuid not null references twoFactor.secrets (userId) on delete cascade,
+  userId uuid not null references authTwoFactor.secrets (userId) on delete cascade,
 
   -- The SHA-256 of the code. The code is shown once and not stored.
   codeHash text not null check (codeHash <> ''),
@@ -76,17 +76,17 @@ create table if not exists twoFactor.recoveryCodes (
 );
 
 create or replace trigger recoveryCodesTouchUpdatedAt
-  before update on twoFactor.recoveryCodes
-  for each row execute function twoFactor.touchUpdatedAt();
+  before update on authTwoFactor.recoveryCodes
+  for each row execute function authTwoFactor.touchUpdatedAt();
 
-create table if not exists twoFactor.challenges (
+create table if not exists authTwoFactor.challenges (
   id uuid primary key default uuidGenerateV7(),
   createdAt timestamptz not null default now(),
   updatedAt timestamptz not null default now(),
 
   -- A challenge is made only for a user with a secret, and goes when the
   -- secret does.
-  userId uuid not null references twoFactor.secrets (userId) on delete cascade,
+  userId uuid not null references authTwoFactor.secrets (userId) on delete cascade,
 
   -- The SHA-256 of the token in the address of the code page.
   tokenHash text not null unique check (tokenHash <> ''),
@@ -98,8 +98,8 @@ create table if not exists twoFactor.challenges (
   constraint challengesExpiresAfterCreated check (expiresAt > createdAt)
 );
 
-create index if not exists challengesUserId on twoFactor.challenges (userId);
+create index if not exists challengesUserId on authTwoFactor.challenges (userId);
 
 create or replace trigger challengesTouchUpdatedAt
-  before update on twoFactor.challenges
-  for each row execute function twoFactor.touchUpdatedAt();
+  before update on authTwoFactor.challenges
+  for each row execute function authTwoFactor.touchUpdatedAt();
