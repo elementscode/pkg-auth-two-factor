@@ -9,16 +9,28 @@ connects the two with password's `afterPassword` hook.
 
 Schema `twoFactor`.
 
-- `twoFactor.secrets`: `userId` (references `identity.users`), `secret`,
-  `confirmedAt`, `lastStep`, `failedCount`, `lastFailedAt`, `lockedUntil`.
-- `twoFactor.recoveryCodes`: `id`, `userId`, `codeHash`, `usedAt`.
-- `twoFactor.challenges`: `id`, `userId`, `tokenHash`, `expiresAt`, `usedAt`.
+| Table | Columns | Keys and references |
+|---|---|---|
+| `twoFactor.secrets` | `userId`, `createdAt`, `updatedAt`, `secret`, `confirmedAt`, `lastStep`, `failedCount`, `lastFailedAt`, `lockedUntil` | Primary key `userId`, which references `identity.users` with `on delete cascade`. Checks refuse an empty `secret`, a negative `lastStep` and a negative `failedCount`. `confirmedAt` is null until the user types a first code. `lastFailedAt` is null until the first wrong code. `lockedUntil` is null when the codes are not locked. |
+| `twoFactor.recoveryCodes` | `id`, `createdAt`, `updatedAt`, `userId`, `codeHash`, `usedAt` | Primary key `id`. `userId` references `twoFactor.secrets` with `on delete cascade`. `(userId, codeHash)` is unique. `codeHash` is not empty. `usedAt` is null until the code is used. |
+| `twoFactor.challenges` | `id`, `createdAt`, `updatedAt`, `userId`, `tokenHash`, `expiresAt`, `usedAt` | Primary key `id`. `userId` references `twoFactor.secrets` with `on delete cascade` and has an index. `tokenHash` is unique and not empty. A check refuses an `expiresAt` that is not after `createdAt`. `usedAt` is null until a code signs the user in with the token. |
+
+A recovery code and a challenge reference the user's row of
+`twoFactor.secrets`, so Postgres refuses either for a user with no secret,
+and deleting the secret deletes both. `disable(userId)` deletes the secret.
+
+No column holds a fixed set of values, so the package has no enum type.
 
 Codes follow RFC 6238: HMAC-SHA1, 6 digits, a 30 second step, written with
 Node's `crypto`. A code for the previous, current or next step is accepted.
 The last accepted step is stored, so a code works once. 5 wrong codes in a
 row lock the user's codes for 15 minutes. A user gets 10 recovery codes,
 each used once, and the table keeps their SHA-256.
+
+The rule that counts a wrong code and sets the lock is the Postgres function
+`identity.countFailure`, which `@elements/identity` creates and
+`@elements/password` also calls. `MAX_FAILED_CODES` and `LOCK_MINUTES` are
+the two numbers this package passes to it.
 
 ## The step between password and code
 

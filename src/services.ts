@@ -97,26 +97,29 @@ export function isLocked(userId: string): boolean {
 }
 
 /*
- * Counts a wrong code for a user. A count older than LOCK_MINUTES starts
- * again at one. The count that reaches MAX_FAILED_CODES locks the user's
- * codes for LOCK_MINUTES and starts again at zero.
+ * Counts a wrong code for a user. The rule is identity's Postgres function
+ * identity.countFailure, which password calls too: a count older than
+ * LOCK_MINUTES starts again at one, and the count that reaches
+ * MAX_FAILED_CODES locks the user's codes for LOCK_MINUTES and starts again
+ * at zero.
  */
 function recordFailure(userId: string): void {
   db.query`
-    update twoFactor.secrets
+    update twoFactor.secrets s
     set
-      failedCount = case
-        when lastFailedAt < now() - ${LOCK_MINUTES}::int * interval '1 minute' then 1
-        when failedCount + 1 >= ${MAX_FAILED_CODES}::int then 0
-        else failedCount + 1
-      end,
-      lockedUntil = case
-        when lastFailedAt < now() - ${LOCK_MINUTES}::int * interval '1 minute' then null
-        when failedCount + 1 >= ${MAX_FAILED_CODES}::int then now() + ${LOCK_MINUTES}::int * interval '1 minute'
-        else null
-      end,
+      (failedCount, lockedUntil) = (
+        select
+          f.nextFailedCount,
+          f.nextLockedUntil
+        from identity.countFailure(
+          s.failedCount,
+          s.lastFailedAt,
+          ${MAX_FAILED_CODES}::int,
+          ${LOCK_MINUTES}::int
+        ) f
+      ),
       lastFailedAt = now()
-    where userId = ${userId}
+    where s.userId = ${userId}
   `;
 }
 
@@ -256,28 +259,17 @@ export function confirmEnrollment(userId: string, code: string, ms: number = Dat
 }
 
 /**
- * Turns two-factor off for a user: removes their secret, their recovery
- * codes and any code page waiting for them.
+ * Turns two-factor off for a user: removes their secret. Their recovery
+ * codes and any code page waiting for them reference the secret, and
+ * Postgres removes them with it.
  *
  * @server
  */
 export function disable(userId: string): void {
-  db.tx(() => {
-    db.query`
-      delete from twoFactor.challenges
-      where userId = ${userId}
-    `;
-
-    db.query`
-      delete from twoFactor.recoveryCodes
-      where userId = ${userId}
-    `;
-
-    db.query`
-      delete from twoFactor.secrets
-      where userId = ${userId}
-    `;
-  });
+  db.query`
+    delete from twoFactor.secrets
+    where userId = ${userId}
+  `;
 }
 
 /**

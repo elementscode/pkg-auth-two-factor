@@ -3,7 +3,7 @@ import { User, createUser, currentUser, signIn } from "@elements/identity";
 import { createHash } from "#crypto";
 import { configure } from "./configure";
 import { submitSetup, submitTurnOff } from "./forms";
-import { CHALLENGE_MINUTES, MAX_FAILED_CODES, RECOVERY_CODE_COUNT } from "./models";
+import { CHALLENGE_MINUTES, LOCK_MINUTES, MAX_FAILED_CODES, RECOVERY_CODE_COUNT } from "./models";
 import loadTwoFactor from "./pages/two-factor";
 import { TwoFactor } from "./pages/two-factor/template";
 import loadTwoFactorSetup from "./pages/two-factor-setup";
@@ -21,7 +21,7 @@ import {
   verify,
 } from "./services";
 import { QrCode } from "./templates/qr-code";
-import { base32Decode, base32Encode, matchingStep, otpauthUri, sha256, stepAt, totp } from "./totp";
+import { base32Decode, base32Encode, matchingStep, normalizeRecoveryCode, otpauthUri, sha256, stepAt, totp } from "./totp";
 
 /* The secret of the RFC 6238 test values, the ASCII text "12345678901234567890", in base32. */
 const RFC_SECRET = "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ";
@@ -196,7 +196,9 @@ test("two-factor", () => {
 
     db.query`
       update twoFactor.challenges
-      set expiresAt = now() - interval '1 second'
+      set
+        createdAt = now() - interval '1 hour',
+        expiresAt = now() - interval '1 second'
       where tokenHash = ${sha256(expired)}
     `;
 
@@ -216,7 +218,9 @@ test("two-factor", () => {
 
     db.query`
       update twoFactor.challenges
-      set expiresAt = now() - interval '1 second'
+      set
+        createdAt = now() - interval '1 hour',
+        expiresAt = now() - interval '1 second'
       where userId = ${user.id}
     `;
 
@@ -305,6 +309,139 @@ test("two-factor", () => {
     equal(checkCode(user.id, appCode(secret, NOW + STEP), NOW + STEP), false);
     equal(checkCode(user.id, recoveryCodes[0], NOW), false);
     equal(beginEnrollment(user.id).secret === secret, false, "a new setup gets a new secret");
+  });
+
+  test("disable leaves no recovery code and no challenge of the user in the database", () => {
+    const { user } = enroll("emptied");
+
+    challenge(user);
+    disable(user.id);
+
+    equal(db.query`select 1 from twoFactor.recoveryCodes where userId = ${user.id}`.empty(), true);
+    equal(db.query`select 1 from twoFactor.challenges where userId = ${user.id}`.empty(), true);
+  });
+
+  test("deleting a user removes their secret, recovery codes and challenges", () => {
+    const { user } = enroll("removed");
+
+    challenge(user);
+    db.query`delete from identity.users where id = ${user.id}`;
+
+    equal(db.query`select 1 from twoFactor.secrets where userId = ${user.id}`.empty(), true);
+    equal(db.query`select 1 from twoFactor.recoveryCodes where userId = ${user.id}`.empty(), true);
+    equal(db.query`select 1 from twoFactor.challenges where userId = ${user.id}`.empty(), true);
+  });
+
+  test("the database refuses a recovery code or a challenge for a user with no secret", () => {
+    const user = makeUser("nosecret");
+
+    throws(() => {
+      db.query`
+        insert into twoFactor.recoveryCodes (userId, codeHash)
+        values (${user.id}, ${sha256("code")})
+      `;
+    });
+
+    throws(() => {
+      db.query`
+        insert into twoFactor.challenges (userId, tokenHash, expiresAt)
+        values (${user.id}, ${sha256(crypto.randomUUID())}, now() + interval '1 minute')
+      `;
+    });
+  });
+
+  test("the database refuses an empty secret, a negative count or step, a repeated recovery code, and a challenge that expires before it was made", () => {
+    const { user, recoveryCodes } = enroll("constraints");
+
+    throws(() => {
+      db.query`update twoFactor.secrets set secret = '' where userId = ${user.id}`;
+    });
+
+    throws(() => {
+      db.query`update twoFactor.secrets set failedCount = -1 where userId = ${user.id}`;
+    });
+
+    throws(() => {
+      db.query`update twoFactor.secrets set lastStep = -1 where userId = ${user.id}`;
+    });
+
+    throws(() => {
+      db.query`
+        insert into twoFactor.recoveryCodes (userId, codeHash)
+        values (${user.id}, ${sha256(normalizeRecoveryCode(recoveryCodes[0]))})
+      `;
+    });
+
+    throws(() => {
+      db.query`
+        insert into twoFactor.recoveryCodes (userId, codeHash)
+        values (${user.id}, '')
+      `;
+    });
+
+    throws(() => {
+      db.query`
+        insert into twoFactor.challenges (userId, tokenHash, expiresAt)
+        values (${user.id}, ${sha256(crypto.randomUUID())}, now() - interval '1 minute')
+      `;
+    });
+
+    throws(() => {
+      db.query`
+        insert into twoFactor.challenges (userId, tokenHash, expiresAt)
+        values (${user.id}, '', now() + interval '1 minute')
+      `;
+    });
+  });
+
+  test("the failure that locks a user's codes sets the count to zero and the lock to LOCK_MINUTES from now", () => {
+    const { user, secret } = enroll("counted");
+    const later = NOW + STEP;
+
+    for (let i = 0; i < MAX_FAILED_CODES - 1; i++) {
+      checkCode(user.id, wrongCode(secret, later), later);
+    }
+
+    const before = db.query<{ failedCount: number; locked: boolean }>`
+      select
+        failedCount,
+        lockedUntil is not null as locked
+      from twoFactor.secrets
+      where userId = ${user.id}
+    `.firstOrThrow();
+
+    equal(before, { failedCount: MAX_FAILED_CODES - 1, locked: false });
+
+    checkCode(user.id, wrongCode(secret, later), later);
+
+    const after = db.query<{ failedCount: number; minutes: number }>`
+      select
+        failedCount,
+        round(extract(epoch from lockedUntil - now()) / 60)::int as minutes
+      from twoFactor.secrets
+      where userId = ${user.id}
+    `.firstOrThrow();
+
+    equal(after, { failedCount: 0, minutes: LOCK_MINUTES });
+  });
+
+  test("wrong codes older than the lock time are not counted", () => {
+    const { user, secret } = enroll("stale");
+    const later = NOW + STEP;
+
+    for (let i = 0; i < MAX_FAILED_CODES - 1; i++) {
+      checkCode(user.id, wrongCode(secret, later), later);
+    }
+
+    db.query`
+      update twoFactor.secrets
+      set lastFailedAt = now() - interval '1 hour'
+      where userId = ${user.id}
+    `;
+
+    checkCode(user.id, wrongCode(secret, later), later);
+
+    equal(isLocked(user.id), false);
   });
 
   test("the setup forms act on the signed-in user", () => {

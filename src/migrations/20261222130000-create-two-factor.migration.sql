@@ -6,8 +6,14 @@
 -- keeps for when the app is lost. twoFactor.challenges holds a user who gave
 -- the right password and has not yet given a code.
 --
+-- A recovery code and a challenge exist only for a user who has a secret,
+-- so both reference twoFactor.secrets and go when the secret does. The
+-- secret references identity.users and goes when the user does.
+--
 -- Every statement can run twice without error. The tables are in the
--- twoFactor schema, and the only name outside it is identity.users.
+-- twoFactor schema. The names outside it are identity.users and
+-- identity.countFailure, the one definition of the lock rule, which the
+-- package calls when it counts a wrong code.
 
 create schema if not exists twoFactor;
 
@@ -28,18 +34,23 @@ create table if not exists twoFactor.secrets (
 
   -- The shared secret, in base32. A code is computed from it, so it is
   -- stored as it is and not as a hash.
-  secret text not null,
+  secret text not null check (secret <> ''),
 
   -- Null until the user proves their app works by typing a code from it.
   confirmedAt timestamptz,
 
   -- The 30 second time step of the last code accepted. A code is accepted
   -- only for a later step, so no code works twice.
-  lastStep bigint not null default 0,
+  lastStep bigint not null default 0 check (lastStep >= 0),
 
-  -- Wrong codes in a row, and the lock they lead to.
-  failedCount integer not null default 0,
+  -- Wrong codes in a row. The failure that locks the codes sets it to zero.
+  failedCount integer not null default 0 check (failedCount >= 0),
+
+  -- Null until the first wrong code.
   lastFailedAt timestamptz,
+
+  -- While this is in the future, every code is refused. Null when the
+  -- user's codes are not locked.
   lockedUntil timestamptz
 );
 
@@ -51,10 +62,14 @@ create table if not exists twoFactor.recoveryCodes (
   id uuid primary key default uuidGenerateV7(),
   createdAt timestamptz not null default now(),
   updatedAt timestamptz not null default now(),
-  userId uuid not null references identity.users (id) on delete cascade,
+
+  -- The codes are part of the user's secret, and go when it does.
+  userId uuid not null references twoFactor.secrets (userId) on delete cascade,
 
   -- The SHA-256 of the code. The code is shown once and not stored.
-  codeHash text not null,
+  codeHash text not null check (codeHash <> ''),
+
+  -- Null until the code is used.
   usedAt timestamptz,
 
   constraint recoveryCodesUserCode unique (userId, codeHash)
@@ -68,12 +83,19 @@ create table if not exists twoFactor.challenges (
   id uuid primary key default uuidGenerateV7(),
   createdAt timestamptz not null default now(),
   updatedAt timestamptz not null default now(),
-  userId uuid not null references identity.users (id) on delete cascade,
+
+  -- A challenge is made only for a user with a secret, and goes when the
+  -- secret does.
+  userId uuid not null references twoFactor.secrets (userId) on delete cascade,
 
   -- The SHA-256 of the token in the address of the code page.
-  tokenHash text not null unique,
+  tokenHash text not null unique check (tokenHash <> ''),
   expiresAt timestamptz not null,
-  usedAt timestamptz
+
+  -- Null until a code signs the user in with this token.
+  usedAt timestamptz,
+
+  constraint challengesExpiresAfterCreated check (expiresAt > createdAt)
 );
 
 create index if not exists challengesUserId on twoFactor.challenges (userId);
