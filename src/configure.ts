@@ -1,7 +1,7 @@
 /**
- * Plain values from the app's config.jsoc, passed as `config.twoFactor`.
+ * Plain values from the app's config.jsoc, passed as `config.authTwoFactor`.
  */
-export interface TwoFactorOptions {
+export interface AuthTwoFactorOptions {
   /** The path the app routes the pages under. Links in the pages start with it. */
   path?: string;
 
@@ -10,15 +10,15 @@ export interface TwoFactorOptions {
 }
 
 /** The package reports no events and asks the app for no functions yet. */
-export interface TwoFactorHooks {
+export interface AuthTwoFactorHooks {
 }
 
-const DEFAULTS: Required<TwoFactorOptions> = {
+const DEFAULTS: Required<AuthTwoFactorOptions> = {
   path: "/account",
   issuer: "App",
 };
 
-let options: Required<TwoFactorOptions> = DEFAULTS;
+let options: Required<AuthTwoFactorOptions> = DEFAULTS;
 
 /**
  * Sets the package's options. Call it in the app's setup/packages.ts, which the web
@@ -26,11 +26,11 @@ let options: Required<TwoFactorOptions> = DEFAULTS;
  *
  * @server
  */
-export function configure(opts?: TwoFactorOptions, fns?: TwoFactorHooks): void {
+export function configure(opts?: AuthTwoFactorOptions, fns?: AuthTwoFactorHooks): void {
   options = { ...DEFAULTS, ...opts };
 }
 
 /** @server */
-export function twoFactorOptions(): Required<TwoFactorOptions> {
+export function authTwoFactorOptions(): Required<AuthTwoFactorOptions> {
   return options;
 }

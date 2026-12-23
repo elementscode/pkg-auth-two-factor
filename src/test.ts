@@ -1,6 +1,6 @@
 import { AuthError, Request, Response, ValidationError, db, equal, session, test, throws } from "@elements/app";
-import * as identity from "@elements/identity";
-import { User, createUser, currentUser, hashToken, signIn } from "@elements/identity";
+import * as auth from "@elements/auth";
+import { User, createUser, currentUser, hashToken, signIn } from "@elements/auth";
 import { createHash } from "#crypto";
 import { configure } from "./configure";
 import { submitCode, submitSetup, submitTurnOff } from "./forms";
@@ -219,7 +219,7 @@ test("two-factor", () => {
     const token = tokenOf(challenge(user));
 
     db.query`
-      update identity.users
+      update auth.users
       set disabledAt = now()
       where id = ${user.id}
     `;
@@ -229,7 +229,7 @@ test("two-factor", () => {
     equal(pendingUserId(token), user.id, "the challenge is still waiting");
 
     db.query`
-      update identity.users
+      update auth.users
       set disabledAt = null
       where id = ${user.id}
     `;
@@ -373,7 +373,7 @@ test("two-factor", () => {
     const { user } = enroll("removed");
 
     challenge(user);
-    db.query`delete from identity.users where id = ${user.id}`;
+    db.query`delete from auth.users where id = ${user.id}`;
 
     equal(db.query`select 1 from twoFactor.secrets where userId = ${user.id}`.empty(), true);
     equal(db.query`select 1 from twoFactor.recoveryCodes where userId = ${user.id}`.empty(), true);
@@ -524,7 +524,7 @@ test("two-factor", () => {
     equal(isEnrolled(user.id), false);
   });
 
-  test("submitCode returns identity's afterSignIn, and the code page links to identity's signInPath", () => {
+  test("submitCode returns auth's afterSignIn, and the code page links to auth's signInPath", () => {
     // submitCode checks the code at the present moment, so the setup is confirmed a minute before it.
     const user = makeUser("radia");
     const secret = beginEnrollment(user.id).secret;
@@ -534,7 +534,7 @@ test("two-factor", () => {
 
     const token = tokenOf(challenge(user));
 
-    identity.configure({ afterSignIn: "/home", signInPath: "/enter" });
+    auth.configure({ afterSignIn: "/home", signInPath: "/enter" });
 
     let next = "";
     let signInPath = "";
@@ -543,7 +543,7 @@ test("two-factor", () => {
       next = submitCode({ challenge: token, code: appCode(secret, Date.now()) });
       signInPath = loadTwoFactor({ params: { challenge: "" } } as unknown as Request, {} as Response).signInPath;
     } finally {
-      identity.configure();
+      auth.configure();
     }
 
     equal(next, "/home");

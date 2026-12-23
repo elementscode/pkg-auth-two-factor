@@ -1,4 +1,4 @@
-export { configure, TwoFactorHooks, TwoFactorOptions } from "./configure";
+export { configure, AuthTwoFactorHooks, AuthTwoFactorOptions } from "./configure";
 export { submitCode, submitSetup, submitTurnOff } from "./forms";
 export * from "./models";
 export { qrPath, qrRows } from "./qr";

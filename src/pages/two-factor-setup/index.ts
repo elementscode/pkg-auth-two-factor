@@ -1,6 +1,6 @@
 import { Request, Response } from "@elements/app";
-import { requireUser } from "@elements/identity";
-import { twoFactorOptions } from "../../configure";
+import { requireUser } from "@elements/auth";
+import { authTwoFactorOptions } from "../../configure";
 import { qrRows } from "../../qr";
 import { beginEnrollment, isEnrolled } from "../../services";
 
@@ -26,7 +26,7 @@ export interface TwoFactorSetupData {
 }
 
 /**
- * Loads the setup page. It needs a signed-in user, and throws identity's
+ * Loads the setup page. It needs a signed-in user, and throws auth's
  * AuthError, status 401, without one. For a user who is not enrolled it
  * starts the enrollment and returns the secret, the otpauth:// address and
  * its QR code.
@@ -34,7 +34,7 @@ export interface TwoFactorSetupData {
 export default function load(req: Request, res: Response): TwoFactorSetupData {
   const user = requireUser();
   const title = "Two-factor sign in";
-  const path = twoFactorOptions().path;
+  const path = authTwoFactorOptions().path;
 
   if (isEnrolled(user.id)) {
     return { title, path, enrolled: true, secret: "", uri: "", qr: [] };

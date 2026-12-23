@@ -1,6 +1,6 @@
 import { AuthError, NotFoundError, ValidationError, db } from "@elements/app";
-import { User, findUser, hashToken, newToken, signIn } from "@elements/identity";
-import { twoFactorOptions } from "./configure";
+import { User, findUser, hashToken, newToken, signIn } from "@elements/auth";
+import { authTwoFactorOptions } from "./configure";
 import { CHALLENGE_MINUTES, Enrollment, LOCK_MINUTES, MAX_FAILED_CODES, RECOVERY_CODE_COUNT } from "./models";
 import { matchingStep, newRecoveryCode, newSecret, normalizeRecoveryCode, otpauthUri } from "./totp";
 
@@ -100,7 +100,7 @@ export function beginEnrollment(userId: string): Enrollment {
 
     return {
       secret: row.secret,
-      uri: otpauthUri(twoFactorOptions().issuer, user.email, row.secret),
+      uri: otpauthUri(authTwoFactorOptions().issuer, user.email, row.secret),
     };
   });
 }
@@ -120,8 +120,8 @@ export function isLocked(userId: string): boolean {
 }
 
 /*
- * Counts a wrong code for a user. The rule is identity's Postgres function
- * identity.countFailure, which password calls too: a count older than
+ * Counts a wrong code for a user. The rule is auth's Postgres function
+ * auth.countFailure, which password calls too: a count older than
  * LOCK_MINUTES starts again at one, the count that reaches MAX_FAILED_CODES
  * locks the user's codes for LOCK_MINUTES and starts again at zero, and a
  * lock that has not ended stays as it is.
@@ -134,7 +134,7 @@ function recordFailure(userId: string): void {
         select
           f.nextFailedCount,
           f.nextLockedUntil
-        from identity.countFailure(
+        from auth.countFailure(
           s.failedCount,
           s.lastFailedAt,
           s.lockedUntil,
@@ -334,7 +334,7 @@ export function challenge(user: User): string | undefined {
     )
   `;
 
-  return `${twoFactorOptions().path}/two-factor?challenge=${token}`;
+  return `${authTwoFactorOptions().path}/two-factor?challenge=${token}`;
 }
 
 /**
@@ -361,7 +361,7 @@ export function pendingUserId(token: string): string | undefined {
 
 /**
  * Checks a code from the app, or a recovery code, for the user a challenge
- * token is waiting for, then signs them in with identity's signIn and
+ * token is waiting for, then signs them in with auth's signIn and
  * returns the user. A token signs in once. A wrong code throws a
  * ValidationError and is counted. `ms` is the moment to check at, for
  * tests.

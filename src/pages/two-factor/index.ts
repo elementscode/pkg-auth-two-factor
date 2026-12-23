@@ -1,6 +1,6 @@
 import { Request, Response } from "@elements/app";
-import { identityOptions } from "@elements/identity";
-import { twoFactorOptions } from "../../configure";
+import { authOptions } from "@elements/auth";
+import { authTwoFactorOptions } from "../../configure";
 import { pendingUserId } from "../../services";
 
 /** What the code page shows. */
@@ -11,7 +11,7 @@ export interface TwoFactorData {
   /** The path the app routes the package's pages under. Links start with it. */
   path: string;
 
-  /** The path of the app's sign-in page, from identity's `signInPath` option. */
+  /** The path of the app's sign-in page, from auth's `signInPath` option. */
   signInPath: string;
 
   /** The token from the address of the page. */
@@ -32,8 +32,8 @@ export default function load(req: Request, res: Response): TwoFactorData {
 
   return {
     title: "Enter Your Code",
-    path: twoFactorOptions().path,
-    signInPath: identityOptions().signInPath,
+    path: authTwoFactorOptions().path,
+    signInPath: authOptions().signInPath,
     challenge: token,
     valid: pendingUserId(token) !== undefined,
   };

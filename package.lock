@@ -10,8 +10,8 @@
       {
         "kind": "peerDependency",
         "packageLocal": true,
-        "spec": "@elements/identity@>=0.1.0",
-        "uri": "local://@elements/identity"
+        "spec": "@elements/auth@>=0.1.0",
+        "uri": "local://@elements/auth"
       },
       {
         "kind": "peerDependency",
@@ -335,8 +335,8 @@
     ]
   },
   {
-    "uri": "local://@elements/identity",
-    "name": "@elements/identity",
+    "uri": "local://@elements/auth",
+    "name": "@elements/auth",
     "version": "0.1.0",
     "edges": [
       {

@@ -1,7 +1,9 @@
+@layer reset, tokens, base, components, templates, utilities, overrides;
+
 /* Rules go in the templates layer, so an app's overrides layer restyles
    them without editing the package. Only @elements/ui tokens are used. */
 @layer templates {
-  .two-factor-qr-code {
+  .auth-two-factor-qr-code {
     display: block;
     inline-size: 100%;
     max-inline-size: var(--container-xs);

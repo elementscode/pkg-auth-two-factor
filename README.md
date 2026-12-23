@@ -1,8 +1,8 @@
-# @elements/two-factor
+# @elements/auth-two-factor
 
-A second step at sign in for the users of `@elements/identity`: a 6 digit
-code from an authenticator app, or a recovery code. Identity is a peer
-dependency. The package does not import `@elements/password`. The app
+A second step at sign in for the users of `@elements/auth`: a 6 digit
+code from an authenticator app, or a recovery code. Auth is a peer
+dependency. The package does not import `@elements/auth-password`. The app
 connects the two with password's `afterPassword` hook.
 
 ## Tables
@@ -11,7 +11,7 @@ Schema `twoFactor`.
 
 | Table | Columns | Keys and references |
 |---|---|---|
-| `twoFactor.secrets` | `userId`, `createdAt`, `updatedAt`, `secret`, `confirmedAt`, `lastStep`, `failedCount`, `lastFailedAt`, `lockedUntil` | Primary key `userId`, which references `identity.users` with `on delete cascade`. Checks refuse an empty `secret`, a negative `lastStep` and a negative `failedCount`. `confirmedAt` is null until the user types a first code. `lastFailedAt` is null until the first wrong code. `lockedUntil` is null when the codes are not locked. |
+| `twoFactor.secrets` | `userId`, `createdAt`, `updatedAt`, `secret`, `confirmedAt`, `lastStep`, `failedCount`, `lastFailedAt`, `lockedUntil` | Primary key `userId`, which references `auth.users` with `on delete cascade`. Checks refuse an empty `secret`, a negative `lastStep` and a negative `failedCount`. `confirmedAt` is null until the user types a first code. `lastFailedAt` is null until the first wrong code. `lockedUntil` is null when the codes are not locked. |
 | `twoFactor.recoveryCodes` | `id`, `createdAt`, `updatedAt`, `userId`, `codeHash`, `usedAt` | Primary key `id`. `userId` references `twoFactor.secrets` with `on delete cascade`. `(userId, codeHash)` is unique. `codeHash` is not empty. `usedAt` is null until the code is used. |
 | `twoFactor.challenges` | `id`, `createdAt`, `updatedAt`, `userId`, `tokenHash`, `expiresAt`, `usedAt` | Primary key `id`. `userId` references `twoFactor.secrets` with `on delete cascade` and has an index. `tokenHash` is unique and not empty. A check refuses an `expiresAt` that is not after `createdAt`. `usedAt` is null until a code signs the user in with the token. |
 
@@ -28,8 +28,8 @@ row lock the user's codes for 15 minutes. A user gets 10 recovery codes,
 each used once, and the table keeps their SHA-256.
 
 The rule that counts a wrong code and sets the lock is the Postgres function
-`identity.countFailure`, which `@elements/identity` creates and
-`@elements/password` also calls. `MAX_FAILED_CODES` and `LOCK_MINUTES` are
+`auth.countFailure`, which `@elements/auth` creates and
+`@elements/auth-password` also calls. `MAX_FAILED_CODES` and `LOCK_MINUTES` are
 the two numbers this package passes to it.
 
 `checkCode` checks the lock, checks the code and counts a wrong one in one
@@ -50,13 +50,13 @@ is signed in. So the user who gave the right password is not stored in the
 session. `challenge(user)` stores a row in `twoFactor.challenges` and returns
 `<path>/two-factor?challenge=<token>`. The token is 32 random bytes, works
 for 10 minutes and signs in once. `verify(code, token)` checks the code for
-the user of that token and then calls `identity.signIn`. The package declares
+the user of that token and then calls `auth.signIn`. The package declares
 no session field.
 
 ## configure
 
 ```ts
-configure(opts?: TwoFactorOptions, hooks?: TwoFactorHooks): void
+configure(opts?: AuthTwoFactorOptions, hooks?: AuthTwoFactorHooks): void
 ```
 
 | Option | Type | Default | Meaning |
@@ -64,15 +64,15 @@ configure(opts?: TwoFactorOptions, hooks?: TwoFactorHooks): void
 | `path` | `string` | `"/account"` | The pages are `<path>/two-factor` and `<path>/two-factor/setup`. |
 | `issuer` | `string` | `"App"` | The app's name, shown with the code in an authenticator app. |
 
-`TwoFactorHooks` has no members.
+`AuthTwoFactorHooks` has no members.
 
-Two values come from the options of `@elements/identity`, so an app sets each
-once: after a correct code the browser goes to identity's `afterSignIn`, and
-the code page's link to the sign-in page is identity's `signInPath`.
+Two values come from the options of `@elements/auth`, so an app sets each
+once: after a correct code the browser goes to auth's `afterSignIn`, and
+the code page's link to the sign-in page is auth's `signInPath`.
 
 ## Functions
 
-All have the `@server` build tag. Import them from `@elements/two-factor`.
+All have the `@server` build tag. Import them from `@elements/auth-two-factor`.
 
 | Function | Result |
 |---|---|
@@ -81,35 +81,39 @@ All have the `@server` build tag. Import them from `@elements/two-factor`.
 | `isEnrolled(userId): boolean` | True when the user confirmed their setup. |
 | `disable(userId): void` | Removes the user's secret, recovery codes and challenges. |
 | `challenge(user): string \| undefined` | Undefined for a user who is not enrolled. For an enrolled user, the URL of the code page. Pass it to password's `afterPassword`. |
-| `verify(code, token): User` | Checks a code or a recovery code for the challenge token, then calls `identity.signIn`. Throws a `ValidationError` for a wrong code and an `AuthError` for a token that is used, expired or unknown. |
+| `verify(code, token): User` | Checks a code or a recovery code for the challenge token, then calls `auth.signIn`. Throws a `ValidationError` for a wrong code and an `AuthError` for a token that is used, expired or unknown. |
 | `checkCode(userId, code): boolean` | Checks and uses up a code for an enrolled user, and counts a wrong one. Signs nobody in. |
 | `isLocked(userId): boolean` | True while the user's codes are locked. |
 | `pendingUserId(token): string \| undefined` | The user a challenge token is waiting for. |
 | `qrRows(text): string[]` | The QR code of a text: byte mode, error correction level M, up to 213 bytes. One string for each row, "1" for a dark module. |
 | `qrPath(rows, margin?): string` | The SVG path of those rows. |
 | `totp(secret, step, digits?): string` | The code for a base32 secret and a time step. |
-| `submitCode(form): string` | What the code form does. Returns identity's `afterSignIn`. |
+| `submitCode(form): string` | What the code form does. Returns auth's `afterSignIn`. |
 | `submitSetup(userId, code): string[]`, `submitTurnOff(userId, code): void` | What the two setup forms do, for the user whose id is given. Neither reads the session. |
 
 ## Pages and templates
 
+Each template draws its heading with `PageHeader` from `@elements/ui`,
+from `data.title`, its field in a `FormSection` and its submit button in a
+`FormFooter`.
+
 The package has no `<html>` page and no router. Each page is a folder with a
 `load` function and a template, and the app routes it from a page of its own.
-`load(req, res)` is the default export of `@elements/two-factor/pages/<folder>`, and
+`load(req, res)` is the default export of `@elements/auth-two-factor/pages/<folder>`, and
 the data type is exported from the same file. The tag is exported from
-`@elements/two-factor/pages/<folder>/template` and takes one attribute, `data`. Each
+`@elements/auth-two-factor/pages/<folder>/template` and takes one attribute, `data`. Each
 data type has a `title` for the app's `<title>`.
 
 | Page folder | Tag | Data type | Path an app routes it at | What `load` checks |
 |---|---|---|---|---|
 | `pages/two-factor` | `<TwoFactor>` | `TwoFactorData` | `<path>/two-factor` | Whether the `challenge` value in the address is a live challenge. The page is public. |
-| `pages/two-factor-setup` | `<TwoFactorSetup>` | `TwoFactorSetupData` | `<path>/two-factor/setup` | `identity.requireUser()`, which throws `AuthError` (401) without a signed-in user. |
+| `pages/two-factor-setup` | `<TwoFactorSetup>` | `TwoFactorSetupData` | `<path>/two-factor/setup` | `auth.requireUser()`, which throws `AuthError` (401) without a signed-in user. |
 
 The setup page shows the QR code, the secret as text and the `otpauth://`
 address, confirms with a code, and then shows the recovery codes. For an
 enrolled user it turns two-factor off after a code.
 
-`QrCode` from `@elements/two-factor/templates/qr-code` draws `qrRows(text)`
+`QrCode` from `@elements/auth-two-factor/templates/qr-code` draws `qrRows(text)`
 as an SVG. Its attributes are `rows` and `label`.
 
 ## The app's files
@@ -118,13 +122,13 @@ The `configure` call goes in the app's `setup/packages.ts`, which every process 
 worker and tests.
 
 ```ts
-import * as twoFactor from "@elements/two-factor";
+import * as authTwoFactor from "@elements/auth-two-factor";
 
-password.configure(config.password, {
-  afterPassword: (user) => twoFactor.challenge(user),
+authPassword.configure(config.authPassword, {
+  afterPassword: (user) => authTwoFactor.challenge(user),
 });
 
-twoFactor.configure(config.twoFactor, {});
+authTwoFactor.configure(config.authTwoFactor, {});
 ```
 
 Each page is a page of the app, in the app's own layout:
@@ -132,7 +136,7 @@ Each page is a page of the app, in the app's own layout:
 ```ts
 // app/pages/account/two-factor/index.ts
 import { Request, Response } from "@elements/app";
-import load from "@elements/two-factor/pages/two-factor";
+import load from "@elements/auth-two-factor/pages/two-factor";
 import html from "./template";
 
 export default function route(req: Request, res: Response) {
@@ -144,8 +148,8 @@ export default function route(req: Request, res: Response) {
 
 ```ehtml
 // app/pages/account/two-factor/template.ehtml
-import type { TwoFactorData } from "@elements/two-factor/pages/two-factor";
-import { TwoFactor } from "@elements/two-factor/pages/two-factor/template";
+import type { TwoFactorData } from "@elements/auth-two-factor/pages/two-factor";
+import { TwoFactor } from "@elements/auth-two-factor/pages/two-factor/template";
 
 <html lang="en" (
   data: TwoFactorData,
@@ -173,13 +177,13 @@ app.route("/account/two-factor/setup", twoFactorSetup);
 ```jsoc
 package: {
   dependencies: {
-    "@elements/identity": "^0.1.0",
-    "@elements/two-factor": "^0.1.0",
+    "@elements/auth": "^0.1.0",
+    "@elements/auth-two-factor": "^0.1.0",
   },
   local: ["@elements/*"],
 },
 
-twoFactor: {
+authTwoFactor: {
   path: "/account",
   issuer: "Books",
 },

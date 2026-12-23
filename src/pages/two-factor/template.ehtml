@@ -2,7 +2,9 @@ import "../../templates/form.css";
 import { Alert } from "@elements/ui/alert";
 import { Button } from "@elements/ui/button";
 import { Field } from "@elements/ui/field";
+import { FormFooter, FormSection } from "@elements/ui/form-section";
 import { Input } from "@elements/ui/input";
+import { PageHeader } from "@elements/ui/page-header";
 import { sendCode } from "../../rpc";
 import { CodeState, newCodeState, showError } from "../../templates/form";
 import type { TwoFactorData } from "./index";
@@ -29,28 +31,32 @@ function onSubmit(state: CodeState, challenge: string): void {
   data: TwoFactorData,
   private state: CodeState = newCodeState(),
 )>
-  <section class="two-factor-view stack is-lg">
-    <h1>Enter your code</h1>
+  <section class="auth-two-factor-view stack is-lg">
+    <PageHeader title={data.title} />
 
     <Alert e:if={!data.valid} variant="warning" description="This page has expired. Sign in again to get a new one." />
 
     <Alert e:if={state.message} variant="danger" description={state.message} />
 
-    <form e:if={data.valid} class="stack is-md" onsubmit={() => onSubmit(state, data.challenge)}>
-      <Field label="Code"
-             description="The 6 digit code from your authenticator app, or a recovery code."
-             errors={state.errors}
-             required>
-        <Input name="code"
-               value={state.code}
-               inputmode="text"
-               autocomplete="one-time-code"
-               autocapitalize="none"
-               spellcheck="false"
-               autoFocus />
-      </Field>
+    <form e:if={data.valid} onsubmit={() => onSubmit(state, data.challenge)}>
+      <FormSection>
+        <Field label="Code"
+               description="The 6 digit code from your authenticator app, or a recovery code."
+               errors={state.errors}
+               required>
+          <Input name="code"
+                 value={state.code}
+                 inputmode="text"
+                 autocomplete="one-time-code"
+                 autocapitalize="none"
+                 spellcheck="false"
+                 autoFocus />
+        </Field>
+      </FormSection>
 
-      <Button type="submit" variant="primary" block loading={state.busy}>Continue</Button>
+      <FormFooter>
+        <Button type="submit" variant="primary" block loading={state.busy}>Continue</Button>
+      </FormFooter>
     </form>
 
     <p>

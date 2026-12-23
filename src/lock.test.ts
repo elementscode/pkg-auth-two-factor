@@ -1,7 +1,7 @@
 /** @test tx=false */
 
 import { db, equal, test } from "@elements/app";
-import { User, createUser } from "@elements/identity";
+import { User, createUser } from "@elements/auth";
 import { MAX_FAILED_CODES } from "./models";
 import { beginEnrollment, checkCode, confirmEnrollment, isLocked } from "./services";
 import { stepAt, totp } from "./totp";
@@ -34,7 +34,7 @@ function enroll(name: string): Enrolled {
 
 function removeUser(user: User): void {
   db.query`
-    delete from identity.users
+    delete from auth.users
     where id = ${user.id}
   `;
 }

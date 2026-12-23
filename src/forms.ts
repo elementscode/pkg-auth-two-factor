@@ -1,5 +1,5 @@
 import { ValidationError } from "@elements/app";
-import { identityOptions } from "@elements/identity";
+import { authOptions } from "@elements/auth";
 import { CodeForm } from "./models";
 import { checkCode, confirmEnrollment, disable, verify } from "./services";
 
@@ -14,7 +14,7 @@ import { checkCode, confirmEnrollment, disable, verify } from "./services";
 /**
  * What the code form does: verifies the code for the challenge, which signs
  * the user in, and returns the URL the browser goes to next, which is the
- * `afterSignIn` option of identity.
+ * `afterSignIn` option of auth.
  *
  * @server
  */
@@ -25,7 +25,7 @@ export function submitCode(form: CodeForm): string {
 
   verify(form.code, form.challenge);
 
-  return identityOptions().afterSignIn;
+  return authOptions().afterSignIn;
 }
 
 /**

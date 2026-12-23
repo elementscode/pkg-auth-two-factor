@@ -1,10 +1,10 @@
 {
-  name: "@elements/two-factor",
+  name: "@elements/auth-two-factor",
   version: "0.1.0",
   package: {
     peerDependencies: {
       "@elements/app": ">=0.34.0",
-      "@elements/identity": ">=0.1.0",
+      "@elements/auth": ">=0.1.0",
       "@elements/ui": ">=0.29.0",
     },
     local: ["@elements/*"],
@@ -29,7 +29,7 @@
     },
   },
   database: {
-    name: "twofactor",
+    name: "authtwofactor",
     host: env("DB_HOST", "127.0.0.1"),
     port: env("DB_PORT", 5433),
     user: env("DB_USER", "postgres"),

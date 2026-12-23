@@ -10,7 +10,7 @@ import { qrPath } from "../../qr";
   rows: string[],
   label: string = "QR code",
 )>
-  <svg class="two-factor-qr-code"
+  <svg class="auth-two-factor-qr-code"
        xmlns="http://www.w3.org/2000/svg"
        viewBox={`0 0 ${rows.length + 8} ${rows.length + 8}`}
        role="img"

@@ -1,5 +1,5 @@
 import { redirect } from "@elements/app";
-import { requireUser } from "@elements/identity";
+import { requireUser } from "@elements/auth";
 import { submitCode, submitSetup, submitTurnOff } from "./forms";
 import { CodeForm } from "./models";
 
@@ -16,7 +16,7 @@ export function sendCode(form: CodeForm): void {
 /**
  * Confirms the signed-in user's setup with a code from their app and
  * returns their recovery codes, which are shown once. It acts on the
- * caller's own two-factor, so its check is identity's requireUser and no
+ * caller's own two-factor, so its check is auth's requireUser and no
  * `authorize` hook.
  *
  * @rpc
@@ -29,7 +29,7 @@ export function confirmSetup(code: string): string[] {
 
 /**
  * Turns two-factor off for the signed-in user, after a correct code. It
- * acts on the caller's own two-factor, so its check is identity's
+ * acts on the caller's own two-factor, so its check is auth's
  * requireUser and no `authorize` hook.
  *
  * @rpc

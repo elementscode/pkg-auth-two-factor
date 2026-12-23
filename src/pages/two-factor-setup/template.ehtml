@@ -2,7 +2,9 @@ import "../../templates/form.css";
 import { Alert } from "@elements/ui/alert";
 import { Button } from "@elements/ui/button";
 import { Field } from "@elements/ui/field";
+import { FormFooter, FormSection } from "@elements/ui/form-section";
 import { Input } from "@elements/ui/input";
+import { PageHeader } from "@elements/ui/page-header";
 import { confirmSetup, turnOff } from "../../rpc";
 import { CodeState, newCodeState, showError } from "../../templates/form";
 import type { TwoFactorSetupData } from "./index";
@@ -67,15 +69,15 @@ function onTurnOff(state: SetupState): void {
   data: TwoFactorSetupData,
   private state: SetupState = newSetupState(data.enrolled),
 )>
-  <section class="two-factor-view stack is-lg">
-    <h1>{data.title}</h1>
+  <section class="auth-two-factor-view stack is-lg">
+    <PageHeader title={data.title} />
 
     <Alert e:if={state.message} variant="danger" description={state.message} />
 
     <div e:if={state.recoveryCodes.length > 0} class="stack is-md">
       <Alert variant="success" role="status" title="Two-factor is on" description="Save these recovery codes. Each one signs you in once if you lose your app. They are not shown again." />
 
-      <ul class="two-factor-recovery-codes">
+      <ul class="auth-two-factor-recovery-codes">
         <li e:for={code of state.recoveryCodes}>{code}</li>
       </ul>
     </div>
@@ -89,37 +91,45 @@ function onTurnOff(state: SetupState): void {
 
       <div class="stack is-xs">
         <p>Or type this secret into the app:</p>
-        <p class="two-factor-secret">{data.secret}</p>
-        <p class="two-factor-uri"><a href={data.uri}>{data.uri}</a></p>
+        <p class="auth-two-factor-secret">{data.secret}</p>
+        <p class="auth-two-factor-uri"><a href={data.uri}>{data.uri}</a></p>
       </div>
 
-      <form class="stack is-md" onsubmit={() => onConfirm(state)}>
-        <Field label="Code" errors={state.errors} required>
-          <Input name="code"
-                 value={state.code}
-                 inputmode="numeric"
-                 autocomplete="one-time-code"
-                 maxlength={6} />
-        </Field>
+      <form onsubmit={() => onConfirm(state)}>
+        <FormSection>
+          <Field label="Code" errors={state.errors} required>
+            <Input name="code"
+                   value={state.code}
+                   inputmode="numeric"
+                   autocomplete="one-time-code"
+                   maxlength={6} />
+          </Field>
+        </FormSection>
 
-        <Button type="submit" variant="primary" block loading={state.busy}>Turn on two-factor</Button>
+        <FormFooter>
+          <Button type="submit" variant="primary" block loading={state.busy}>Turn on two-factor</Button>
+        </FormFooter>
       </form>
     </div>
 
     <div e:if={state.enrolled && state.recoveryCodes.length === 0} class="stack is-md">
       <p>Two-factor is on. To turn it off, type a code from your app or a recovery code.</p>
 
-      <form class="stack is-md" onsubmit={() => onTurnOff(state)}>
-        <Field label="Code" errors={state.errors} required>
-          <Input name="code"
-                 value={state.code}
-                 inputmode="text"
-                 autocomplete="one-time-code"
-                 autocapitalize="none"
-                 spellcheck="false" />
-        </Field>
+      <form onsubmit={() => onTurnOff(state)}>
+        <FormSection>
+          <Field label="Code" errors={state.errors} required>
+            <Input name="code"
+                   value={state.code}
+                   inputmode="text"
+                   autocomplete="one-time-code"
+                   autocapitalize="none"
+                   spellcheck="false" />
+          </Field>
+        </FormSection>
 
-        <Button type="submit" variant="danger" block loading={state.busy}>Turn off two-factor</Button>
+        <FormFooter>
+          <Button type="submit" variant="danger" block loading={state.busy}>Turn off two-factor</Button>
+        </FormFooter>
       </form>
     </div>
   </section>

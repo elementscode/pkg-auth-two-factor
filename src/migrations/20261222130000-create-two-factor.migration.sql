@@ -1,6 +1,6 @@
 -- create two factor
 --
--- Codes from an authenticator app for the users of @elements/identity, in
+-- Codes from an authenticator app for the users of @elements/auth, in
 -- their own schema. twoFactor.secrets holds the secret each user's app makes
 -- codes from. twoFactor.recoveryCodes holds the hashes of the codes a user
 -- keeps for when the app is lost. twoFactor.challenges holds a user who gave
@@ -8,11 +8,11 @@
 --
 -- A recovery code and a challenge exist only for a user who has a secret,
 -- so both reference twoFactor.secrets and go when the secret does. The
--- secret references identity.users and goes when the user does.
+-- secret references auth.users and goes when the user does.
 --
 -- Every statement can run twice without error. The tables are in the
--- twoFactor schema. The names outside it are identity.users and
--- identity.countFailure, the one definition of the lock rule, which the
+-- twoFactor schema. The names outside it are auth.users and
+-- auth.countFailure, the one definition of the lock rule, which the
 -- package calls when it counts a wrong code.
 
 create schema if not exists twoFactor;
@@ -28,7 +28,7 @@ end;
 $$;
 
 create table if not exists twoFactor.secrets (
-  userId uuid primary key references identity.users (id) on delete cascade,
+  userId uuid primary key references auth.users (id) on delete cascade,
   createdAt timestamptz not null default now(),
   updatedAt timestamptz not null default now(),
 
