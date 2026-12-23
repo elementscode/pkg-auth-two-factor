@@ -9,7 +9,11 @@ import { sendCode } from "../../rpc";
 import { CodeState, newCodeState, showError } from "../../templates/form";
 import type { TwoFactorData } from "./index";
 
-/* On success the server's answer carries a redirect, so the form stays busy. */
+/*
+ * On success the server's answer carries a redirect. The form is no longer
+ * busy once the answer is in, so a person who comes back with the browser's
+ * Back button finds a form they can submit.
+ */
 function onSubmit(state: CodeState, challenge: string): void {
   state.busy = true;
 
@@ -17,6 +21,7 @@ function onSubmit(state: CodeState, challenge: string): void {
     sendCode({ challenge, code: state.code });
     state.errors = [];
     state.message = "";
+    state.busy = false;
   } catch (err) {
     showError(state, err);
   }
