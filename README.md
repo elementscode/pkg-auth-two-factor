@@ -63,9 +63,12 @@ configure(opts?: TwoFactorOptions, hooks?: TwoFactorHooks): void
 |---|---|---|---|
 | `path` | `string` | `"/account"` | The pages are `<path>/two-factor` and `<path>/two-factor/setup`. |
 | `issuer` | `string` | `"App"` | The app's name, shown with the code in an authenticator app. |
-| `afterSignIn` | `string` | `"/"` | Where the browser goes after a correct code. |
 
 `TwoFactorHooks` has no members.
+
+Two values come from the options of `@elements/identity`, so an app sets each
+once: after a correct code the browser goes to identity's `afterSignIn`, and
+the code page's link to the sign-in page is identity's `signInPath`.
 
 ## Functions
 
@@ -85,7 +88,8 @@ All have the `@server` build tag. Import them from `@elements/two-factor`.
 | `qrRows(text): string[]` | The QR code of a text: byte mode, error correction level M, up to 213 bytes. One string for each row, "1" for a dark module. |
 | `qrPath(rows, margin?): string` | The SVG path of those rows. |
 | `totp(secret, step, digits?): string` | The code for a base32 secret and a time step. |
-| `submitCode(form): string`, `submitSetup(code): string[]`, `submitTurnOff(code): void` | What the three forms do. |
+| `submitCode(form): string` | What the code form does. Returns identity's `afterSignIn`. |
+| `submitSetup(userId, code): string[]`, `submitTurnOff(userId, code): void` | What the two setup forms do, for the user whose id is given. Neither reads the session. |
 
 ## Pages and templates
 
@@ -178,6 +182,5 @@ package: {
 twoFactor: {
   path: "/account",
   issuer: "Books",
-  afterSignIn: "/",
 },
 ```

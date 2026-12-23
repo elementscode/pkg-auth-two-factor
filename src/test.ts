@@ -1,14 +1,16 @@
 import { AuthError, Request, Response, ValidationError, db, equal, session, test, throws } from "@elements/app";
-import { User, createUser, currentUser, signIn } from "@elements/identity";
+import * as identity from "@elements/identity";
+import { User, createUser, currentUser, hashToken, signIn } from "@elements/identity";
 import { createHash } from "#crypto";
 import { configure } from "./configure";
-import { submitSetup, submitTurnOff } from "./forms";
+import { submitCode, submitSetup, submitTurnOff } from "./forms";
 import { CHALLENGE_MINUTES, LOCK_MINUTES, MAX_FAILED_CODES, RECOVERY_CODE_COUNT } from "./models";
 import loadTwoFactor from "./pages/two-factor";
 import { TwoFactor } from "./pages/two-factor/template";
 import loadTwoFactorSetup from "./pages/two-factor-setup";
 import { TwoFactorSetup } from "./pages/two-factor-setup/template";
 import { qrPath, qrRows } from "./qr";
+import { confirmSetup, turnOff } from "./rpc";
 import {
   beginEnrollment,
   challenge,
@@ -21,7 +23,7 @@ import {
   verify,
 } from "./services";
 import { QrCode } from "./templates/qr-code";
-import { base32Decode, base32Encode, matchingStep, normalizeRecoveryCode, otpauthUri, sha256, stepAt, totp } from "./totp";
+import { base32Decode, base32Encode, matchingStep, normalizeRecoveryCode, otpauthUri, stepAt, totp } from "./totp";
 
 /* The secret of the RFC 6238 test values, the ASCII text "12345678901234567890", in base32. */
 const RFC_SECRET = "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ";
@@ -245,7 +247,7 @@ test("two-factor", () => {
       set
         createdAt = now() - interval '1 hour',
         expiresAt = now() - interval '1 second'
-      where tokenHash = ${sha256(expired)}
+      where tokenHash = ${hashToken(expired)}
     `;
 
     verify(appCode(secret, NOW + STEP), used, NOW + STEP);
@@ -384,14 +386,14 @@ test("two-factor", () => {
     throws(() => {
       db.query`
         insert into twoFactor.recoveryCodes (userId, codeHash)
-        values (${user.id}, ${sha256("code")})
+        values (${user.id}, ${hashToken("code")})
       `;
     });
 
     throws(() => {
       db.query`
         insert into twoFactor.challenges (userId, tokenHash, expiresAt)
-        values (${user.id}, ${sha256(crypto.randomUUID())}, now() + interval '1 minute')
+        values (${user.id}, ${hashToken(crypto.randomUUID())}, now() + interval '1 minute')
       `;
     });
   });
@@ -414,7 +416,7 @@ test("two-factor", () => {
     throws(() => {
       db.query`
         insert into twoFactor.recoveryCodes (userId, codeHash)
-        values (${user.id}, ${sha256(normalizeRecoveryCode(recoveryCodes[0]))})
+        values (${user.id}, ${hashToken(normalizeRecoveryCode(recoveryCodes[0]))})
       `;
     });
 
@@ -428,7 +430,7 @@ test("two-factor", () => {
     throws(() => {
       db.query`
         insert into twoFactor.challenges (userId, tokenHash, expiresAt)
-        values (${user.id}, ${sha256(crypto.randomUUID())}, now() - interval '1 minute')
+        values (${user.id}, ${hashToken(crypto.randomUUID())}, now() - interval '1 minute')
       `;
     });
 
@@ -490,10 +492,11 @@ test("two-factor", () => {
     equal(isLocked(user.id), false);
   });
 
-  test("the setup forms act on the signed-in user", () => {
+  test("confirmSetup and turnOff refuse with nobody signed in, and act on the signed-in user", () => {
     const user = makeUser("shafi");
 
-    equal(throws(() => submitSetup("000000")) instanceof AuthError, true);
+    equal(throws(() => confirmSetup("000000")) instanceof AuthError, true);
+    equal(throws(() => turnOff("000000")) instanceof AuthError, true);
 
     signIn(user.id);
 
@@ -502,19 +505,50 @@ test("two-factor", () => {
     equal(data.enrolled, false);
     equal(data.uri.includes(data.secret), true);
     equal(data.qr, qrRows(data.uri));
-    equal(submitSetup(appCode(data.secret, Date.now())).length, RECOVERY_CODE_COUNT);
+    equal(confirmSetup(appCode(data.secret, Date.now())).length, RECOVERY_CODE_COUNT);
     equal(loadTwoFactorSetup({} as Request, {} as Response), { title: "Two-factor sign in", path: "/account", enrolled: true, secret: "", uri: "", qr: [] });
-    equal(throws(() => submitTurnOff("aaaaa-aaaaa")) instanceof ValidationError, true);
+    equal(throws(() => turnOff("aaaaa-aaaaa")) instanceof ValidationError, true);
     equal(isEnrolled(user.id), true);
   });
 
-  test("submitTurnOff turns two-factor off after a recovery code", () => {
-    const { user, recoveryCodes } = enroll("lynn");
+  test("submitSetup and submitTurnOff act on the user whose id they are given, with nobody signed in", () => {
+    const user = makeUser("lynn");
+    const secret = beginEnrollment(user.id).secret;
+    const recoveryCodes = submitSetup(user.id, appCode(secret, Date.now()));
 
-    signIn(user.id);
-    submitTurnOff(recoveryCodes[0]);
+    equal(session.isLoggedIn(), false);
+    equal(isEnrolled(user.id), true);
+
+    submitTurnOff(user.id, recoveryCodes[0]);
 
     equal(isEnrolled(user.id), false);
+  });
+
+  test("submitCode returns identity's afterSignIn, and the code page links to identity's signInPath", () => {
+    // submitCode checks the code at the present moment, so the setup is confirmed a minute before it.
+    const user = makeUser("radia");
+    const secret = beginEnrollment(user.id).secret;
+    const earlier = Date.now() - 2 * STEP;
+
+    confirmEnrollment(user.id, appCode(secret, earlier), earlier);
+
+    const token = tokenOf(challenge(user));
+
+    identity.configure({ afterSignIn: "/home", signInPath: "/enter" });
+
+    let next = "";
+    let signInPath = "";
+
+    try {
+      next = submitCode({ challenge: token, code: appCode(secret, Date.now()) });
+      signInPath = loadTwoFactor({ params: { challenge: "" } } as unknown as Request, {} as Response).signInPath;
+    } finally {
+      identity.configure();
+    }
+
+    equal(next, "/home");
+    equal(signInPath, "/enter");
+    equal(currentUser()?.id, user.id);
   });
 
   test("the setup page needs a signed-in user, and the code page says whether the challenge is live", () => {
@@ -525,6 +559,7 @@ test("two-factor", () => {
     equal(loadTwoFactor({ params: { challenge: token } } as unknown as Request, {} as Response), {
       title: "Enter Your Code",
       path: "/account",
+      signInPath: "/account/sign-in",
       challenge: token,
       valid: true,
     });
@@ -582,7 +617,7 @@ test("two-factor", () => {
 
   test("the page templates show the code form, the secret and the QR code", () => {
     const uri = otpauthUri("Example Co", "ada@example.test", RFC_SECRET);
-    const codeData = { title: "Enter Your Code", path: "/login", challenge: "t", valid: true };
+    const codeData = { title: "Enter Your Code", path: "/login", signInPath: "/enter", challenge: "t", valid: true };
     const setupData = { title: "Two-Factor", path: "/login", enrolled: false, secret: RFC_SECRET, uri, qr: qrRows(uri) };
     const code = new TwoFactor({ data: codeData }).toHtml();
     const expired = new TwoFactor({ data: { ...codeData, challenge: "", valid: false } }).toHtml();
@@ -590,7 +625,7 @@ test("two-factor", () => {
     const on = new TwoFactorSetup({ data: { ...setupData, enrolled: true, secret: "", uri: "", qr: [] } }).toHtml();
 
     equal(code.includes("<form"), true);
-    equal(code.includes("/login/sign-in"), true);
+    equal(code.includes("/enter"), true);
     equal(expired.includes("<form"), false);
     equal(expired.includes("has expired"), true);
     equal(setup.includes(RFC_SECRET), true);

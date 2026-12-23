@@ -2,7 +2,7 @@
 // payroll entry in elements/notes/2026-12-22-package-system-issues.md), so
 // crypto is imported by its plain name. Every function here that uses it has
 // the @server build tag.
-import { createHash, createHmac, randomBytes } from "#crypto";
+import { createHmac, randomBytes } from "#crypto";
 
 /* Time-based one-time passwords, RFC 6238: HMAC-SHA1 over a 30 second step. */
 
@@ -137,25 +137,6 @@ export function newRecoveryCode(): string {
 /** A recovery code as it is compared: lowercase, without spaces or dashes. */
 export function normalizeRecoveryCode(code: string): string {
   return code.toLowerCase().replace(/[\s-]/g, "");
-}
-
-/**
- * A new random token for the address of the code page.
- *
- * @server
- */
-export function newToken(): string {
-  return randomBytes(32).toString("base64url");
-}
-
-/**
- * The SHA-256 of a token or a recovery code, which is what the database
- * keeps.
- *
- * @server
- */
-export function sha256(text: string): string {
-  return createHash("sha256").update(text).digest("hex");
 }
 
 /**

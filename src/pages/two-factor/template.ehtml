@@ -54,7 +54,7 @@ function onSubmit(state: CodeState, challenge: string): void {
     </form>
 
     <p>
-      <a href={`${data.path}/sign-in`}>Back to sign in</a>
+      <a href={data.signInPath}>Back to sign in</a>
     </p>
   </section>
 </TwoFactor>

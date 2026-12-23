@@ -1,8 +1,8 @@
 import { AuthError, NotFoundError, ValidationError, db } from "@elements/app";
-import { User, findUser, signIn } from "@elements/identity";
+import { User, findUser, hashToken, newToken, signIn } from "@elements/identity";
 import { twoFactorOptions } from "./configure";
 import { CHALLENGE_MINUTES, Enrollment, LOCK_MINUTES, MAX_FAILED_CODES, RECOVERY_CODE_COUNT } from "./models";
-import { matchingStep, newRecoveryCode, newSecret, newToken, normalizeRecoveryCode, otpauthUri, sha256 } from "./totp";
+import { matchingStep, newRecoveryCode, newSecret, normalizeRecoveryCode, otpauthUri } from "./totp";
 
 interface SecretRow {
   secret: string;
@@ -175,7 +175,7 @@ function acceptRecoveryCode(userId: string, code: string): boolean {
     update twoFactor.recoveryCodes
     set usedAt = now()
     where userId = ${userId}
-      and codeHash = ${sha256(normalizeRecoveryCode(code))}
+      and codeHash = ${hashToken(normalizeRecoveryCode(code))}
       and usedAt is null
     returning id
   `.empty();
@@ -283,7 +283,7 @@ export function confirmEnrollment(userId: string, code: string, ms: number = Dat
           codeHash
         ) values (
           ${userId},
-          ${sha256(normalizeRecoveryCode(recovery))}
+          ${hashToken(normalizeRecoveryCode(recovery))}
         )
       `;
     }
@@ -329,7 +329,7 @@ export function challenge(user: User): string | undefined {
       expiresAt
     ) values (
       ${user.id},
-      ${sha256(token)},
+      ${hashToken(token)},
       now() + ${CHALLENGE_MINUTES}::int * interval '1 minute'
     )
   `;
@@ -351,7 +351,7 @@ export function pendingUserId(token: string): string | undefined {
   const row = db.query<{ userId: string }>`
     select userId
     from twoFactor.challenges
-    where tokenHash = ${sha256(token)}
+    where tokenHash = ${hashToken(token)}
       and usedAt is null
       and expiresAt > now()
   `.first();
@@ -390,7 +390,7 @@ export function verify(code: string, token: string, ms: number = Date.now()): Us
     const used = !db.query`
       update twoFactor.challenges
       set usedAt = now()
-      where tokenHash = ${sha256(token)}
+      where tokenHash = ${hashToken(token)}
         and usedAt is null
       returning id
     `.empty();
