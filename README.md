@@ -7,7 +7,7 @@ connects the two with the `afterPassword` hook of `@elements/auth-password`.
 
 ## Integration
 
-The examples are copied from the reference app `apps/services`, which signs
+The examples are copied from the scaffold `apps/services`, which signs
 people in with `@elements/auth-password`.
 
 ### Install
@@ -19,7 +19,7 @@ elements install @elements/auth-two-factor
 `elements install` also installs the peer dependency `@elements/auth` when
 the app does not have it.
 
-### Config
+### Config Keys
 
 The package reads one section of the app's `config.jsoc`. Both keys have a
 default and work in development and in production as written here. No key
@@ -55,7 +55,7 @@ The package has two pages: the code page, which a person opens after a
 correct password, and the setup page, where a signed-in person turns
 two-factor on or off. Each is a page of the app, which holds `<html>` and the
 app's layout. This is the code page of `apps/services`. `shellFor`, `Shell`,
-`AuthLayout` and the favicon are files of that app. The setup page is written
+`AuthLayout` and the favicon are files of that scaffold. The setup page is written
 the same way with `two-factor-setup`, `TwoFactorSetup` and
 `TwoFactorSetupData`.
 
