@@ -5,7 +5,7 @@ code from an authenticator app, or a recovery code. Auth is a peer
 dependency. The package does not import `@elements/auth-password`. The app
 connects the two with the `afterPassword` hook of `@elements/auth-password`.
 
-## Add to an App
+## Integration
 
 The examples are copied from the reference app `apps/services`, which signs
 people in with `@elements/auth-password`.
@@ -19,7 +19,7 @@ elements install @elements/auth-two-factor
 `elements install` also installs the peer dependency `@elements/auth` when
 the app does not have it.
 
-### Config Keys
+### Config
 
 The package reads one section of the app's `config.jsoc`. Both keys have a
 default and work in development and in production as written here. No key
@@ -37,7 +37,7 @@ which an authenticator app shows with the code. After a correct code the
 browser goes to the `afterSignIn` key of the `auth` section, and the code
 page links to the `signInPath` key of that section.
 
-### The `configure` Call
+### Setup
 
 The call goes in `setup/packages.ts`. The package has no hooks, so the second
 argument is empty.
@@ -49,7 +49,7 @@ import * as authTwoFactor from "@elements/auth-two-factor";
 authTwoFactor.configure(config.authTwoFactor, {});
 ```
 
-### Routes and Menu Entries
+### Routes
 
 The package has two pages: the code page, which a person opens after a
 correct password, and the setup page, where a signed-in person turns
@@ -111,6 +111,8 @@ app.route("/account/two-factor/setup", twoFactorSetup);
 A person opens the code page before a session exists, so the app's middleware
 lets `/account/two-factor` through without a session. The setup page needs a
 signed-in user.
+
+### Menu
 
 The menu entry for the setup page, in the form of the menu list in
 `app/shared/templates/site-layout/index.ehtml`:
@@ -179,7 +181,7 @@ wrong code, because the rollback would undo the count.
 inside one `db.tx()`. When the challenge was already used, or the user is
 disabled, the recovery code is not used up.
 
-## The step between password and code
+## Challenges
 
 A session exists only after `session.login()`, and a person with a session
 is signed in. So the user who gave the right password is not stored in the
@@ -189,7 +191,7 @@ for 10 minutes and signs in once. `verify(code, token)` checks the code for
 the user of that token and then calls `auth.signIn`. The package declares
 no session field.
 
-## configure
+## Configuration
 
 ```ts
 configure(opts?: AuthTwoFactorOptions, hooks?: AuthTwoFactorHooks): void
@@ -206,7 +208,7 @@ Two values come from the options of `@elements/auth`, so an app sets each
 once: after a correct code the browser goes to auth's `afterSignIn`, and
 the code page's link to the sign-in page is auth's `signInPath`.
 
-## Functions
+## API
 
 All have the `@server` build tag. Import them from `@elements/auth-two-factor`.
 
@@ -227,7 +229,7 @@ All have the `@server` build tag. Import them from `@elements/auth-two-factor`.
 | `submitCode(form): string` | What the code form does. Returns auth's `afterSignIn`. |
 | `submitSetup(userId, code): string[]`, `submitTurnOff(userId, code): void` | What the two setup forms do, for the user whose id is given. Neither reads the session. |
 
-## Pages and templates
+## Pages
 
 Each template draws its heading with `PageHeader` from `@elements/ui`,
 from `data.title`, its field in a `FormSection` and its submit button in a
