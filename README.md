@@ -32,6 +32,17 @@ The rule that counts a wrong code and sets the lock is the Postgres function
 `@elements/password` also calls. `MAX_FAILED_CODES` and `LOCK_MINUTES` are
 the two numbers this package passes to it.
 
+`checkCode` checks the lock, checks the code and counts a wrong one in one
+transaction that holds a lock on the user's row of `twoFactor.secrets`. Codes
+sent for one user at the same moment are checked one after the other, the
+fifth wrong one locks the codes, and no code after it is checked until the
+lock ends. Call `checkCode` outside a `db.tx()` that is rolled back for a
+wrong code, because the rollback would undo the count.
+
+`verify` checks the code, marks the challenge used and signs the user in
+inside one `db.tx()`. When the challenge was already used, or the user is
+disabled, the recovery code is not used up.
+
 ## The step between password and code
 
 A session exists only after `session.login()`, and a person with a session

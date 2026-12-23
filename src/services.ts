@@ -23,6 +23,29 @@ function findSecret(userId: string): SecretRow | undefined {
   `.first() ?? undefined;
 }
 
+interface LockedSecretRow extends SecretRow {
+  locked: boolean;
+}
+
+/*
+ * Reads a user's secret and locks its row until the transaction of the
+ * caller ends, so two checks of one user's codes run one after the other.
+ * `locked` is read after the wait for the row, so it is true when another
+ * request locked the codes while this one waited.
+ */
+function lockSecret(userId: string): LockedSecretRow | undefined {
+  return db.query<LockedSecretRow>`
+    select
+      secret,
+      confirmedAt,
+      lastStep::float8 as lastStep,
+      coalesce(lockedUntil > now(), false) as locked
+    from twoFactor.secrets
+    where userId = ${userId}
+    for update
+  `.first() ?? undefined;
+}
+
 /**
  * True when the user has turned two-factor on and confirmed it with a code.
  *
@@ -99,9 +122,9 @@ export function isLocked(userId: string): boolean {
 /*
  * Counts a wrong code for a user. The rule is identity's Postgres function
  * identity.countFailure, which password calls too: a count older than
- * LOCK_MINUTES starts again at one, and the count that reaches
- * MAX_FAILED_CODES locks the user's codes for LOCK_MINUTES and starts again
- * at zero.
+ * LOCK_MINUTES starts again at one, the count that reaches MAX_FAILED_CODES
+ * locks the user's codes for LOCK_MINUTES and starts again at zero, and a
+ * lock that has not ended stays as it is.
  */
 function recordFailure(userId: string): void {
   db.query`
@@ -114,6 +137,7 @@ function recordFailure(userId: string): void {
         from identity.countFailure(
           s.failedCount,
           s.lastFailedAt,
+          s.lockedUntil,
           ${MAX_FAILED_CODES}::int,
           ${LOCK_MINUTES}::int
         ) f
@@ -164,35 +188,45 @@ function acceptRecoveryCode(userId: string, code: string): boolean {
  * row lock the user's codes for LOCK_MINUTES, and while locked every code is
  * false. `ms` is the moment to check at, for tests. It signs nobody in.
  *
+ * The lock check, the code check and the count are one transaction that
+ * holds a lock on the user's row of twoFactor.secrets, so codes sent for
+ * one user at the same moment are checked one after the other, and none is
+ * checked once the codes are locked. A caller that calls this inside its
+ * own `db.tx()` must not throw for a wrong code inside that transaction,
+ * because the throw would undo the count.
+ *
  * @server
  */
 export function checkCode(userId: string, code: string, ms: number = Date.now()): boolean {
-  const row = findSecret(userId);
   const typed = code.trim();
 
-  if (!row || !row.confirmedAt || isLocked(userId)) {
-    return false;
-  }
+  return db.tx(() => {
+    const row = lockSecret(userId);
 
-  const accepted = /^\d{6}$/.test(typed)
-    ? acceptAppCode(userId, row.secret, typed, ms)
-    : acceptRecoveryCode(userId, typed);
+    if (!row || !row.confirmedAt || row.locked) {
+      return false;
+    }
 
-  if (!accepted) {
-    recordFailure(userId);
+    const accepted = /^\d{6}$/.test(typed)
+      ? acceptAppCode(userId, row.secret, typed, ms)
+      : acceptRecoveryCode(userId, typed);
 
-    return false;
-  }
+    if (!accepted) {
+      recordFailure(userId);
 
-  db.query`
-    update twoFactor.secrets
-    set
-      failedCount = 0,
-      lockedUntil = null
-    where userId = ${userId}
-  `;
+      return false;
+    }
 
-  return true;
+    db.query`
+      update twoFactor.secrets
+      set
+        failedCount = 0,
+        lockedUntil = null
+      where userId = ${userId}
+    `;
+
+    return true;
+  });
 }
 
 /**
@@ -345,21 +379,32 @@ export function verify(code: string, token: string, ms: number = Date.now()): Us
     throw new ValidationError(`Too many wrong codes. Try again in ${LOCK_MINUTES} minutes.`);
   }
 
-  if (!checkCode(userId, code, ms)) {
+  // One transaction: when the challenge was used by another request, or
+  // signIn refuses a disabled user, the code is not used up either. A wrong
+  // code returns undefined and does not throw here, so its count is kept.
+  const user = db.tx(() => {
+    if (!checkCode(userId, code, ms)) {
+      return undefined;
+    }
+
+    const used = !db.query`
+      update twoFactor.challenges
+      set usedAt = now()
+      where tokenHash = ${sha256(token)}
+        and usedAt is null
+      returning id
+    `.empty();
+
+    if (!used) {
+      throw new AuthError("Sign in again to get a new code page.");
+    }
+
+    return signIn(userId);
+  });
+
+  if (!user) {
     throw new ValidationError({ code: [WRONG_CODE] });
   }
 
-  const used = !db.query`
-    update twoFactor.challenges
-    set usedAt = now()
-    where tokenHash = ${sha256(token)}
-      and usedAt is null
-    returning id
-  `.empty();
-
-  if (!used) {
-    throw new AuthError("Sign in again to get a new code page.");
-  }
-
-  return signIn(userId);
+  return user;
 }

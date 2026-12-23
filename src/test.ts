@@ -189,6 +189,52 @@ test("two-factor", () => {
     equal(pendingUserId(token), user.id);
   });
 
+  test("verify counts a wrong code, though it throws", () => {
+    const { user, secret } = enroll("barbara");
+    const token = tokenOf(challenge(user));
+
+    let refused = false;
+
+    try {
+      verify(wrongCode(secret, NOW + STEP), token, NOW + STEP);
+    } catch (err) {
+      refused = err instanceof ValidationError;
+    }
+
+    equal(refused, true);
+
+    const row = db.query<{ failedCount: number }>`
+      select failedCount
+      from twoFactor.secrets
+      where userId = ${user.id}
+    `.firstOrThrow();
+
+    equal(row.failedCount, 1);
+  });
+
+  test("verify uses up neither the recovery code nor the challenge when the user cannot sign in", () => {
+    const { user, recoveryCodes } = enroll("ken");
+    const token = tokenOf(challenge(user));
+
+    db.query`
+      update identity.users
+      set disabledAt = now()
+      where id = ${user.id}
+    `;
+
+    equal(throws(() => verify(recoveryCodes[0], token, NOW + STEP)) instanceof AuthError, true);
+    equal(session.isLoggedIn(), false);
+    equal(pendingUserId(token), user.id, "the challenge is still waiting");
+
+    db.query`
+      update identity.users
+      set disabledAt = null
+      where id = ${user.id}
+    `;
+
+    equal(verify(recoveryCodes[0], token, NOW + STEP).id, user.id, "the recovery code was not used up");
+  });
+
   test("verify refuses an unknown, an expired and a used challenge", () => {
     const { user, secret } = enroll("barbara");
     const expired = tokenOf(challenge(user));
