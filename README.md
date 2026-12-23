@@ -3,7 +3,143 @@
 A second step at sign in for the users of `@elements/auth`: a 6 digit
 code from an authenticator app, or a recovery code. Auth is a peer
 dependency. The package does not import `@elements/auth-password`. The app
-connects the two with password's `afterPassword` hook.
+connects the two with the `afterPassword` hook of `@elements/auth-password`.
+
+## Add to an App
+
+The examples are copied from the reference app `apps/services`, which signs
+people in with `@elements/auth-password`.
+
+### Install
+
+```bash Terminal
+elements install @elements/auth-two-factor
+```
+
+`elements install` also installs the peer dependency `@elements/auth` when
+the app does not have it.
+
+### Config Keys
+
+The package reads one section of the app's `config.jsoc`. Both keys have a
+default and work in development and in production as written here. No key
+holds a secret.
+
+```jsoc config.jsoc
+authTwoFactor: {
+  path: "/account",
+  issuer: "Services",
+},
+```
+
+`path` is the path the two pages are under. `issuer` is the name of the app,
+which an authenticator app shows with the code. After a correct code the
+browser goes to the `afterSignIn` key of the `auth` section, and the code
+page links to the `signInPath` key of that section.
+
+### The `configure` Call
+
+The call goes in `setup/packages.ts`. The package has no hooks, so the second
+argument is empty.
+
+```ts setup/packages.ts
+import config from "#config";
+import * as authTwoFactor from "@elements/auth-two-factor";
+
+authTwoFactor.configure(config.authTwoFactor, {});
+```
+
+### Routes and Menu Entries
+
+The package has two pages: the code page, which a person opens after a
+correct password, and the setup page, where a signed-in person turns
+two-factor on or off. Each is a page of the app, which holds `<html>` and the
+app's layout. This is the code page of `apps/services`. `shellFor`, `Shell`,
+`AuthLayout` and the favicon are files of that app. The setup page is written
+the same way with `two-factor-setup`, `TwoFactorSetup` and
+`TwoFactorSetupData`.
+
+```ts app/pages/account/two-factor/index.ts
+import { Request, Response } from "@elements/app";
+import load from "@elements/auth-two-factor/pages/two-factor";
+import { shellFor } from "#app/shared/shell";
+import html from "./template";
+
+export default function route(req: Request, res: Response) {
+  return new html({
+    shell: shellFor(req),
+    data: load(req, res),
+  });
+}
+```
+
+```ehtml app/pages/account/two-factor/template.ehtml
+import "./style.css";
+import favicon from "#app/shared/assets/favicons/favicon.svg";
+import type { TwoFactorData } from "@elements/auth-two-factor/pages/two-factor";
+import { TwoFactor } from "@elements/auth-two-factor/pages/two-factor/template";
+import { Shell } from "#app/shared/site";
+import { AuthLayout } from "#app/shared/templates/auth-layout";
+
+<html lang="en" class="page-account-two-factor" (
+  shell: Shell = { sidebarOpen: true, userName: "" },
+  data: TwoFactorData,
+)>
+  <head>
+    <title>{data.title}</title>
+    <meta name="description" content="Enter the code from your authenticator app.">
+    <link rel="icon" type="image/svg+xml" href={favicon} />
+  </head>
+  <body>
+    <AuthLayout>
+      <TwoFactor {data} />
+    </AuthLayout>
+  </body>
+</html>
+```
+
+The routes go in `index.ts`:
+
+```ts index.ts
+import twoFactorCode from "#app/pages/account/two-factor";
+import twoFactorSetup from "#app/pages/account/two-factor-setup";
+
+app.route("/account/two-factor", twoFactorCode);
+app.route("/account/two-factor/setup", twoFactorSetup);
+```
+
+A person opens the code page before a session exists, so the app's middleware
+lets `/account/two-factor` through without a session. The setup page needs a
+signed-in user.
+
+The menu entry for the setup page, in the form of the menu list in
+`app/shared/templates/site-layout/index.ehtml`:
+
+```ts app/shared/templates/site-layout/index.ehtml
+{ page: "security", label: "Two-Factor", href: "/account/two-factor/setup", icon: "shield", audience: "staff" },
+```
+
+### Hooks
+
+The package has no hooks. The app connects it to
+`@elements/auth-password` with the `afterPassword` hook of that package.
+After a correct password, `challenge(user)` returns the address of the code
+page for a user who has set two-factor up, and the person is signed in only
+after a correct code. For a user who has not set two-factor up, `challenge`
+returns nothing and the password signs the person in.
+
+```ts setup/packages.ts
+import * as authPassword from "@elements/auth-password";
+import type { AuthPasswordOptions } from "@elements/auth-password";
+import * as authTwoFactor from "@elements/auth-two-factor";
+
+authPassword.configure(config.authPassword as AuthPasswordOptions, {
+  afterPassword: (user) => authTwoFactor.challenge(user),
+});
+```
+
+`apps/services` passes `onResetRequested` in the same call. The README of
+`@elements/auth-password` has that hook.
 
 ## Tables
 
@@ -80,7 +216,7 @@ All have the `@server` build tag. Import them from `@elements/auth-two-factor`.
 | `confirmEnrollment(userId, code): string[]` | Checks a code from the app and returns 10 recovery codes, this once. |
 | `isEnrolled(userId): boolean` | True when the user confirmed their setup. |
 | `disable(userId): void` | Removes the user's secret, recovery codes and challenges. |
-| `challenge(user): string \| undefined` | Undefined for a user who is not enrolled. For an enrolled user, the URL of the code page. Pass it to password's `afterPassword`. |
+| `challenge(user): string \| undefined` | Undefined for a user who is not enrolled. For an enrolled user, the URL of the code page. Pass it to the `afterPassword` hook of `@elements/auth-password`. |
 | `verify(code, token): User` | Checks a code or a recovery code for the challenge token, then calls `auth.signIn`. Throws a `ValidationError` for a wrong code and an `AuthError` for a token that is used, expired or unknown. |
 | `checkCode(userId, code): boolean` | Checks and uses up a code for an enrolled user, and counts a wrong one. Signs nobody in. |
 | `isLocked(userId): boolean` | True while the user's codes are locked. |
@@ -115,76 +251,3 @@ enrolled user it turns two-factor off after a code.
 
 `QrCode` from `@elements/auth-two-factor/templates/qr-code` draws `qrRows(text)`
 as an SVG. Its attributes are `rows` and `label`.
-
-## The app's files
-
-The `configure` call goes in the app's `setup/packages.ts`, which every process runs: the web server, the job
-worker and tests.
-
-```ts
-import * as authTwoFactor from "@elements/auth-two-factor";
-
-authPassword.configure(config.authPassword, {
-  afterPassword: (user) => authTwoFactor.challenge(user),
-});
-
-authTwoFactor.configure(config.authTwoFactor, {});
-```
-
-Each page is a page of the app, in the app's own layout:
-
-```ts
-// app/pages/account/two-factor/index.ts
-import { Request, Response } from "@elements/app";
-import load from "@elements/auth-two-factor/pages/two-factor";
-import html from "./template";
-
-export default function route(req: Request, res: Response) {
-  return new html({
-    data: load(req, res),
-  });
-}
-```
-
-```ehtml
-// app/pages/account/two-factor/template.ehtml
-import type { TwoFactorData } from "@elements/auth-two-factor/pages/two-factor";
-import { TwoFactor } from "@elements/auth-two-factor/pages/two-factor/template";
-
-<html lang="en" (
-  data: TwoFactorData,
-)>
-  <head>
-    <title>{data.title}</title>
-  </head>
-  <body>
-    <main class="container">
-      <TwoFactor {data} />
-    </main>
-  </body>
-</html>
-```
-
-The routes go in `index.ts`:
-
-```ts
-app.route("/account/two-factor", twoFactorCode);
-app.route("/account/two-factor/setup", twoFactorSetup);
-```
-
-`config.jsoc`:
-
-```jsoc
-package: {
-  dependencies: {
-    "@elements/auth": "^0.1.0",
-    "@elements/auth-two-factor": "^0.1.0",
-  },
-  local: ["@elements/*"],
-},
-
-authTwoFactor: {
-  path: "/account",
-  issuer: "Books",
-},
-```
