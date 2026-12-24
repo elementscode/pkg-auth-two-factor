@@ -1,4 +1,4 @@
-import { AuthError, NotFoundError, ValidationError, db } from "@elements/app";
+import { AuthError, NotFoundError, ValidationError, db, session } from "@elements/app";
 import { User, findUser, guardSignIn, hashToken, newToken, signIn } from "@elements/auth";
 import { authTwoFactorOptions } from "./configure";
 import { CHALLENGE_MINUTES, Enrollment, LOCK_MINUTES, MAX_FAILED_CODES, RECOVERY_CODE_COUNT } from "./models";
@@ -35,6 +35,24 @@ function lockSecret(userId: string): LockedSecretRow | undefined {
     where userId = ${userId}
     for update
   `.first() ?? undefined;
+}
+
+/*
+ * The sessions that end when a user's two-factor is turned on or off. A
+ * session that began under the other setting is one a person who holds only
+ * the password may still have. A user who changes their own two-factor
+ * keeps the session that changed it and loses every other one. A change
+ * made for a user by anyone else, or by a job or a script, ends every
+ * session of that user.
+ */
+function endOtherSessions(userId: string): void {
+  if (session.isLoggedIn() && session.userId() === userId) {
+    session.logoutOthers();
+
+    return;
+  }
+
+  session.logoutUser(userId);
 }
 
 /**
@@ -297,6 +315,8 @@ export function confirmEnrollment(userId: string, code: string, ms: number = Dat
       `;
     }
 
+    endOtherSessions(userId);
+
     return codes;
   });
 
@@ -314,15 +334,23 @@ export function confirmEnrollment(userId: string, code: string, ms: number = Dat
 /**
  * Turns two-factor off for a user: removes their secret. Their recovery
  * codes and any code page waiting for them reference the secret, and
- * Postgres removes them with it.
+ * Postgres removes them with it. When two-factor was on, the user's other
+ * sessions are ended as confirmEnrollment ends them.
  *
  * @server
  */
 export function disable(userId: string): void {
-  db.query`
-    delete from authTwoFactor.secrets
-    where userId = ${userId}
-  `;
+  db.tx(() => {
+    const removed = db.query<{ wasOn: boolean }>`
+      delete from authTwoFactor.secrets
+      where userId = ${userId}
+      returning confirmedAt is not null as wasOn
+    `.first();
+
+    if (removed && removed.wasOn) {
+      endOtherSessions(userId);
+    }
+  });
 }
 
 /**
