@@ -55,6 +55,7 @@ export default function route(req: Request, res: Response) {
 ```
 
 ```ehtml app/pages/account/two-factor/template.ehtml
+import "#app/shared/styles/page.css";
 import type { TwoFactorData } from "@elements/auth-two-factor/pages/two-factor";
 import { TwoFactor } from "@elements/auth-two-factor/pages/two-factor/template";
 
