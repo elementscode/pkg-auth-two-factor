@@ -137,9 +137,8 @@ app's sign-in, sign-up and reset pages:
 nextStep: (challenge) => `/signin/verify?challenge=${challenge}`,
 ```
 
-The services scaffold shows this package in a full app:
-`apps/services/setup/packages.ts` and
-`apps/services/app/pages/two-factor/template.ehtml`.
+`elements scaffold show services` describes the services scaffold, which uses
+this package in `setup/packages.ts` and `app/pages/two-factor/template.ehtml`.
 
 ## Pages
 
