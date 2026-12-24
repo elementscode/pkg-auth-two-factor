@@ -14,7 +14,7 @@ import { TwoFactorSetup } from "./pages/two-factor-setup/template";
     {data}
     links={{
       signIn: "/account/sign-in",
-      afterSignIn: "/b",
+      afterSignIn: "/",
     }}
   />
 </ReadmeTwoFactor>
