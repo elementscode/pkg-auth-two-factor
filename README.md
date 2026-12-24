@@ -1,6 +1,6 @@
 # @elements/auth-two-factor
 
-A second step at sign in for the users of `@elements/auth`: a 6 digit code
+Two-factor authentication (2FA), a second step at sign in for the users of `@elements/auth`: a 6 digit code
 from an authenticator app, or a recovery code.
 
 ## Integration
