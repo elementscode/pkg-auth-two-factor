@@ -12,16 +12,7 @@ interface SecretRow {
 
 const WRONG_CODE = "That code is not right. Check the app and try again.";
 
-function findSecret(userId: string): SecretRow | undefined {
-  return db.query<SecretRow>`
-    select
-      secret,
-      confirmedAt,
-      lastStep::float8 as lastStep
-    from authTwoFactor.secrets
-    where userId = ${userId}
-  `.first() ?? undefined;
-}
+const TOO_MANY_CODES = `Too many wrong codes. Try again in ${LOCK_MINUTES} minutes.`;
 
 interface LockedSecretRow extends SecretRow {
   locked: boolean;
@@ -63,8 +54,11 @@ export function isEnrolled(userId: string): boolean {
 /**
  * Starts turning two-factor on for a user: makes their secret and returns
  * it with the otpauth:// address for the QR code. Nothing is required of
- * the user until confirmEnrollment. Called again before that, it returns
- * the same secret. A user who is already enrolled is refused.
+ * the user until confirmEnrollment. Called again before that, it makes a
+ * new secret, and the one before stops working, so a secret that was shown
+ * on a page someone else saw is of no use once the setup is opened again.
+ * The count of wrong codes and a lock are kept. A user who is already
+ * enrolled is refused.
  *
  * @server
  */
@@ -76,27 +70,28 @@ export function beginEnrollment(userId: string): Enrollment {
   }
 
   return db.tx(() => {
-    let row = findSecret(userId);
+    const before = lockSecret(userId);
 
-    if (row && row.confirmedAt) {
+    if (before && before.confirmedAt) {
       throw new ValidationError("Two-factor is already on for this user. Turn it off first.");
     }
 
-    if (!row) {
-      row = db.query<SecretRow>`
-        insert into authTwoFactor.secrets (
-          userId,
-          secret
-        ) values (
-          ${userId},
-          ${newSecret()}
-        )
-        returning
-          secret,
-          confirmedAt,
-          lastStep::float8 as lastStep
-      `.firstOrThrow();
-    }
+    const row = db.query<SecretRow>`
+      insert into authTwoFactor.secrets (
+        userId,
+        secret
+      ) values (
+        ${userId},
+        ${newSecret()}
+      )
+      on conflict (userId) do update
+      set secret = excluded.secret
+      where authTwoFactor.secrets.confirmedAt is null
+      returning
+        secret,
+        confirmedAt,
+        lastStep::float8 as lastStep
+    `.firstOrThrow();
 
     return {
       secret: row.secret,
@@ -235,11 +230,19 @@ export function checkCode(userId: string, code: string, ms: number = Date.now())
  * are returned this once. Only their hashes are stored. `ms` is the moment
  * to check at, for tests.
  *
+ * A wrong code is counted as verify counts one: MAX_FAILED_CODES in a row
+ * lock the user's codes for LOCK_MINUTES, and while locked every code is
+ * refused. The check and the count are one transaction that holds a lock
+ * on the user's row, so codes sent at the same moment are checked one
+ * after the other. A wrong code and a lock leave the transaction with a
+ * value and throw after it, so the count is kept.
+ *
  * @server
  */
 export function confirmEnrollment(userId: string, code: string, ms: number = Date.now()): string[] {
-  return db.tx(() => {
-    const row = findSecret(userId);
+  // The recovery codes, or why the setup was not confirmed.
+  const outcome = db.tx((): string[] | "locked" | "wrong" => {
+    const row = lockSecret(userId);
 
     if (!row) {
       throw new ValidationError("Start the setup again.");
@@ -249,10 +252,16 @@ export function confirmEnrollment(userId: string, code: string, ms: number = Dat
       throw new ValidationError("Two-factor is already on for this user.");
     }
 
+    if (row.locked) {
+      return "locked";
+    }
+
     const step = matchingStep(row.secret, code.trim(), ms);
 
     if (step === undefined) {
-      throw new ValidationError({ code: [WRONG_CODE] });
+      recordFailure(userId);
+
+      return "wrong";
     }
 
     db.query`
@@ -290,6 +299,16 @@ export function confirmEnrollment(userId: string, code: string, ms: number = Dat
 
     return codes;
   });
+
+  if (outcome === "locked") {
+    throw new ValidationError(TOO_MANY_CODES);
+  }
+
+  if (outcome === "wrong") {
+    throw new ValidationError({ code: [WRONG_CODE] });
+  }
+
+  return outcome;
 }
 
 /**
@@ -379,7 +398,7 @@ export function verify(code: string, token: string, ms: number = Date.now()): Us
   }
 
   if (isLocked(userId)) {
-    throw new ValidationError(`Too many wrong codes. Try again in ${LOCK_MINUTES} minutes.`);
+    throw new ValidationError(TOO_MANY_CODES);
   }
 
   // One transaction: when the challenge was used by another request, or

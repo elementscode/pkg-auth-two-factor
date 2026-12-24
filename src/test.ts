@@ -110,7 +110,7 @@ test("two-factor", () => {
     equal(matchingStep(RFC_SECRET, totp(RFC_SECRET, step + 2), NOW), undefined);
   });
 
-  test("beginEnrollment returns a base32 secret and its otpauth address, the same until confirmed", () => {
+  test("beginEnrollment returns a base32 secret and its otpauth address, a new one on each call until confirmed", () => {
     const user = makeUser("ada");
 
     configure({ issuer: "Example Co" });
@@ -120,10 +120,12 @@ test("two-factor", () => {
 
     configure();
 
+    equal(/^[A-Z2-7]{32}$/.test(second.secret), true);
+    equal(second.secret === first.secret, false);
+
     equal(/^[A-Z2-7]{32}$/.test(first.secret), true);
     equal(first.uri, otpauthUri("Example Co", user.email, first.secret));
     equal(first.uri.startsWith(`otpauth://totp/Example%20Co:${encodeURIComponent(user.email)}?secret=${first.secret}&issuer=Example%20Co`), true);
-    equal(second.secret, first.secret);
     equal(isEnrolled(user.id), false);
     throws(() => beginEnrollment("00000000-0000-7000-8000-000000000000"));
   });

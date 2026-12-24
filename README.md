@@ -149,8 +149,8 @@ Each function has the `@server` build tag and is imported from
 
 | Function | Result |
 |---|---|
-| `beginEnrollment(userId): { secret: string, uri: string }` | Makes the user's secret, in base32, and returns it with the `otpauth://` address. Returns the same secret until it is confirmed. |
-| `confirmEnrollment(userId, code): string[]` | Checks a code from the app and returns 10 recovery codes, this once. |
+| `beginEnrollment(userId): { secret: string, uri: string }` | Makes the user's secret, in base32, and returns it with the `otpauth://` address. Each call before the setup is confirmed makes a new secret, and the secret before it stops working. |
+| `confirmEnrollment(userId, code): string[]` | Checks a code from the app and returns 10 recovery codes, this once. Counts a wrong code, and refuses every code while the user's codes are locked. |
 | `isEnrolled(userId): boolean` | True when the user confirmed their setup. |
 | `disable(userId): void` | Removes the user's secret, recovery codes and challenges. |
 | `challenge(user): string \| undefined` | Takes the `User` of `@elements/auth`. Undefined for a user who is not enrolled. For an enrolled user, the token of a new challenge: 32 random bytes that work for 10 minutes and sign in once. Signs nobody in. |
