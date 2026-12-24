@@ -1,6 +1,6 @@
 {
   name: "@elements/auth-two-factor",
-  description: "Two-factor authentication (2FA), a second step at sign in: a six digit code from an authenticator app, ten recovery codes, a setup page with a QR code, and a lock after five wrong codes.",
+  description: "Two-factor authentication (2FA) for sign in. After the password, a person enters a six digit code from an authenticator app or one of ten recovery codes.",
   keywords: ["mfa", "multi-factor", "two-step verification", "totp", "otp", "one-time code"],
   version: "0.1.0",
   package: {
