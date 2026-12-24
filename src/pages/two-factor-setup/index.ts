@@ -26,25 +26,25 @@ export interface TwoFactorSetupData {
   /** The secret to type into an app by hand. Empty when enrolled. */
   secret: string;
 
-  /** The otpauth:// address. Empty when enrolled. */
-  uri: string;
-
-  /** The QR code of `uri`, as rows of "1" and "0". Empty when enrolled. */
+  /**
+   * The QR code of the otpauth:// address, as rows of "1" and "0". Empty
+   * when enrolled. The address itself holds the secret and is not page data.
+   */
   qr: string[];
 }
 
 /**
  * Loads the setup page. It needs a signed-in user, and throws auth's
  * AuthError, status 401, without one. For a user who is not enrolled it
- * starts the enrollment and returns the secret, the otpauth:// address and
- * its QR code.
+ * starts the enrollment and returns the secret and the QR code of its
+ * otpauth:// address.
  */
 export default function load(req: Request, res: Response): TwoFactorSetupData {
   const user = requireUser();
-  const title = "Two-factor sign in";
+  const title = "Two-Factor Sign In";
 
   if (isEnrolled(user.id)) {
-    return { title, enrolled: true, secret: "", uri: "", qr: [] };
+    return { title, enrolled: true, secret: "", qr: [] };
   }
 
   const enrollment = beginEnrollment(user.id);
@@ -53,7 +53,6 @@ export default function load(req: Request, res: Response): TwoFactorSetupData {
     title,
     enrolled: false,
     secret: enrollment.secret,
-    uri: enrollment.uri,
     qr: qrRows(enrollment.uri),
   };
 }

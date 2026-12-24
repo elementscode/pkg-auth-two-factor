@@ -45,12 +45,25 @@
   .auth-two-factor-secret {
     font-family: var(--font-mono);
     letter-spacing: 0.08em;
-    overflow-wrap: anywhere;
   }
 
-  .auth-two-factor-uri {
+  /* The secret and its copy button share a line, and the button stays at
+     the secret's end when the secret wraps on a narrow screen. */
+  .auth-two-factor-key {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-3);
+    margin: 0;
+  }
+
+  /* What the copy button answered. The line is held while it is empty,
+     so the answer moves nothing under it. */
+  .auth-two-factor-copied {
+    min-block-size: 1lh;
+    margin: 0;
+    color: var(--ink-soft);
     font-size: var(--text-sm);
-    overflow-wrap: anywhere;
   }
 
   .auth-two-factor-recovery-codes {

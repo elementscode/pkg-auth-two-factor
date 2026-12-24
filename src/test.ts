@@ -501,10 +501,11 @@ test("two-factor", () => {
     const data = loadTwoFactorSetup({} as Request, {} as Response);
 
     equal(data.enrolled, false);
-    equal(data.uri.includes(data.secret), true);
-    equal(data.qr, qrRows(data.uri));
+    // The page's data holds the QR code of the address and not the address.
+    equal(data.qr.length > 0, true);
+    equal(JSON.stringify(data).includes("otpauth://"), false);
     equal(confirmSetup(appCode(data.secret, Date.now())).length, RECOVERY_CODE_COUNT);
-    equal(loadTwoFactorSetup({} as Request, {} as Response), { title: "Two-factor sign in", enrolled: true, secret: "", uri: "", qr: [] });
+    equal(loadTwoFactorSetup({} as Request, {} as Response), { title: "Two-Factor Sign In", enrolled: true, secret: "", qr: [] });
     equal(throws(() => turnOff("aaaaa-aaaaa")) instanceof ValidationError, true);
     equal(isEnrolled(user.id), true);
   });
@@ -604,13 +605,13 @@ test("two-factor", () => {
     const uri = otpauthUri("Example Co", "ada@example.test", RFC_SECRET);
     const codeData = { title: "Enter Your Code", challenge: "t", valid: true };
     const codeLinks = { signIn: "/x/enter", afterSignIn: "/x/home" };
-    const setupData = { title: "Two-Factor", enrolled: false, secret: RFC_SECRET, uri, qr: qrRows(uri) };
+    const setupData = { title: "Two-Factor", enrolled: false, secret: RFC_SECRET, qr: qrRows(uri) };
     const setupLinks = { setup: "/x/second-step" };
     const code = new TwoFactor({ data: codeData, links: codeLinks }).toHtml();
     const expired = new TwoFactor({ data: { ...codeData, challenge: "", valid: false }, links: codeLinks }).toHtml();
     const setup = new TwoFactorSetup({ data: setupData, links: setupLinks }).toHtml();
     const on = new TwoFactorSetup({
-      data: { ...setupData, enrolled: true, secret: "", uri: "", qr: [] },
+      data: { ...setupData, enrolled: true, secret: "", qr: [] },
       links: setupLinks,
     }).toHtml();
 
@@ -625,15 +626,15 @@ test("two-factor", () => {
     equal(alone.includes("Back to sign in"), false);
     equal(alone.includes("<form"), true);
 
-    // The setup page links only to the otpauth:// address, which is no page of the app.
-    equal(hrefs(setup), [uri]);
+    // The setup page has no link, and never writes the otpauth:// address.
+    equal(hrefs(setup), []);
     equal(hrefs(on), []);
 
     equal(code.includes("<form"), true);
     equal(expired.includes("<form"), false);
     equal(expired.includes("has expired"), true);
-    equal(setup.includes(RFC_SECRET), true);
-    equal(setup.includes("otpauth://totp/Example%20Co"), true);
+    equal(setup.includes("GEZD GNBV GY3T QOJQ GEZD GNBV GY3T QOJQ"), true);
+    equal(setup.includes("otpauth://"), false);
     equal(setup.includes("<svg"), true);
     equal(on.includes("Turn off two-factor"), true);
     equal(on.includes("<svg"), false);

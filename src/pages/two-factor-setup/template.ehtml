@@ -19,10 +19,28 @@ export interface SetupState extends CodeState {
 
   /** True right after two-factor was turned off. */
   turnedOff: boolean;
+
+  /** What the copy button answered, on the line held under the secret. */
+  copied: string;
 }
 
 export function newSetupState(enrolled: boolean): SetupState {
-  return { ...newCodeState(), enrolled, recoveryCodes: [], turnedOff: false };
+  return { ...newCodeState(), enrolled, recoveryCodes: [], turnedOff: false, copied: "" };
+}
+
+/* The secret in groups of four characters, as an authenticator app shows a key to type. */
+function grouped(secret: string): string {
+  return (secret.match(/.{1,4}/g) ?? []).join(" ");
+}
+
+/* Copies the secret with no spaces, as an app takes it when it is pasted. */
+async function onCopy(state: SetupState, secret: string): Promise<void> {
+  try {
+    await navigator.clipboard.writeText(secret);
+    state.copied = "Copied.";
+  } catch (err) {
+    state.copied = "The browser did not allow the copy. Select the key and copy it.";
+  }
 }
 
 function onConfirm(state: SetupState): void {
@@ -59,8 +77,9 @@ function onTurnOff(state: SetupState): void {
 
 /**
  * The whole content of the setup page. For a user who is not enrolled: the
- * QR code, the secret as text, the otpauth:// address, and a form that
- * confirms with a code and then shows the recovery codes. For an enrolled
+ * QR code, the secret in groups of four characters with a button that
+ * copies it, and a form that confirms with a code and then shows the
+ * recovery codes. The otpauth:// address is never written on the page. For an enrolled
  * user: a form that turns two-factor off after a code. `data` is what the
  * page's `load` returns. `links` holds the address of this page, which the
  * app's page decides and the page names after two-factor is turned off.
@@ -90,8 +109,11 @@ function onTurnOff(state: SetupState): void {
 
       <div class="stack is-xs">
         <p>Or type this secret into the app:</p>
-        <p class="auth-two-factor-secret">{data.secret}</p>
-        <p class="auth-two-factor-uri"><a href={data.uri}>{data.uri}</a></p>
+        <p class="auth-two-factor-key">
+          <span class="auth-two-factor-secret">{grouped(data.secret)}</span>
+          <Button size="sm" onclick={() => onCopy(state, data.secret)}>Copy</Button>
+        </p>
+        <p class="auth-two-factor-copied" role="status">{state.copied}</p>
       </div>
 
       <form class="auth-two-factor-view-form" onsubmit={() => onConfirm(state)}>

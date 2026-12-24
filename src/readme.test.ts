@@ -15,7 +15,7 @@ test("the readme's pages pass their links", () => {
   const code = new ReadmeTwoFactor({ data: { title: "Enter Your Code", challenge: "t", valid: true } }).toHtml();
 
   const setup = new ReadmeTwoFactorSetup({
-    data: { title: "Two-factor sign in", enrolled: true, secret: "", uri: "", qr: [] },
+    data: { title: "Two-Factor Sign In", enrolled: true, secret: "", qr: [] },
   }).toHtml();
 
   equal(hrefs(code), ["/account/sign-in"]);

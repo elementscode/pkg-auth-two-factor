@@ -156,8 +156,9 @@ Each data type has a `title`.
 | `TwoFactorLinks` | `afterSignIn` | `string` | Where a person goes once the code signed them in. | |
 | `TwoFactorSetupLinks` | `setup` | `string` | The setup page itself, which the page names after two-factor is turned off. | |
 
-The setup page shows the QR code, the secret as text and the `otpauth://`
-address, confirms with a code, and then shows the recovery codes once. For
+The setup page shows the QR code and the secret in groups of four characters
+with a button that copies it, confirms with a code, and then shows the
+recovery codes once. It never writes the `otpauth://` address. For
 an enrolled user it turns two-factor off after a code.
 
 `QrCode` from `@elements/auth-two-factor/templates/qr-code` draws
