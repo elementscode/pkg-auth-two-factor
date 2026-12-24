@@ -35,7 +35,8 @@ function onSubmit(state: CodeState, challenge: string, links: TwoFactorLinks): v
  * from the authenticator app, or a recovery code. With `data.valid` false it
  * says to sign in again. `data` is what the page's `load` returns. `links`
  * is the app's sign-in page and where a signed-in person goes, which the
- * app's page decides.
+ * app's page decides. With `links.signIn` null the link back to sign in is
+ * not drawn.
  */
 <TwoFactor (
   data: TwoFactorData,
@@ -70,7 +71,7 @@ function onSubmit(state: CodeState, challenge: string, links: TwoFactorLinks): v
       </FormFooter>
     </form>
 
-    <p>
+    <p e:if={links.signIn !== null}>
       <a href={links.signIn}>Back to sign in</a>
     </p>
   </section>

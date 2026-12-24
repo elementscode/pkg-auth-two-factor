@@ -6,8 +6,11 @@ import { pendingUserId } from "../../services";
  * `<TwoFactor>` as `links`, so the app's routes decide every one.
  */
 export interface TwoFactorLinks {
-  /** The app's sign-in page. */
-  signIn: string;
+  /**
+   * The app's sign-in page. `null` when the app has no page to name, and
+   * the code page then draws no link back to it.
+   */
+  signIn: string | null;
 
   /** Where a person goes once the code signed them in. */
   afterSignIn: string;

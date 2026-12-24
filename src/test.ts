@@ -618,6 +618,13 @@ test("two-factor", () => {
     equal(hrefs(code), ["/x/enter"]);
     equal(hrefs(expired), ["/x/enter"]);
 
+    // With signIn null the code page keeps its form and draws no link.
+    const alone = new TwoFactor({ data: codeData, links: { signIn: null, afterSignIn: "/x/home" } }).toHtml();
+
+    equal(hrefs(alone), []);
+    equal(alone.includes("Back to sign in"), false);
+    equal(alone.includes("<form"), true);
+
     // The setup page links only to the otpauth:// address, which is no page of the app.
     equal(hrefs(setup), [uri]);
     equal(hrefs(on), []);
