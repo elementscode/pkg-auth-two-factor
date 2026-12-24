@@ -9,35 +9,27 @@
     margin-inline: auto;
   }
 
-  /* A form is one field and its button, with no rule and no band of
-     space between them. The field keeps one line under its control for
-     its message. */
+  /* A form is a FormSection, which holds the code field, and a
+     FormFooter, which holds the form's message and the submit button. The
+     two are drawn with no gap of the form's own between them, so the
+     button is one line for the field's message and one line for the
+     form's message under the field. */
   .auth-two-factor-view-form {
     display: flex;
     flex-direction: column;
     gap: 0;
   }
 
-  .auth-two-factor-view-fields {
-    display: flex;
-    flex-direction: column;
-    gap: var(--space-2);
-    min-inline-size: 0;
-  }
-
-  .auth-two-factor-view-actions {
-    display: flex;
-    flex-direction: column;
-    gap: var(--space-1);
-    min-inline-size: 0;
-  }
-
   /* The message for the whole form, on a line of its own over the submit
      button. The line keeps its height while it is empty, so a message
-     never moves the button or the field. */
+     never moves the button or the field. It starts where the line of the
+     field's message ends: the negative margin is the part of the footer's
+     padding that is left under that line. */
   .auth-two-factor-view-error {
+    flex: 1 1 100%;
     min-block-size: 1lh;
     margin: 0;
+    margin-block-start: calc(var(--space-2) * -1);
     color: var(--danger-ink);
     font-size: var(--text-sm);
   }

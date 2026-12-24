@@ -2,6 +2,7 @@ import "../../templates/form.css";
 import { Alert } from "@elements/ui/alert";
 import { Button } from "@elements/ui/button";
 import { Field } from "@elements/ui/field";
+import { FormFooter, FormSection } from "@elements/ui/form-section";
 import { Input } from "@elements/ui/input";
 import { PageHeader } from "@elements/ui/page-header";
 import { redirect } from "@elements/app";
@@ -48,7 +49,7 @@ function onSubmit(state: CodeState, challenge: string, links: TwoFactorLinks): v
     <Alert e:if={!data.valid} variant="warning" description="This page has expired. Sign in again to get a new one." />
 
     <form e:if={data.valid} class="auth-two-factor-view-form" onsubmit={() => onSubmit(state, data.challenge, links)}>
-      <div class="auth-two-factor-view-fields">
+      <FormSection>
         <Field label="Code"
                description="The 6 digit code from your authenticator app, or a recovery code."
                errors={state.errors}
@@ -61,13 +62,13 @@ function onSubmit(state: CodeState, challenge: string, links: TwoFactorLinks): v
                  spellcheck="false"
                  autoFocus />
         </Field>
-      </div>
+      </FormSection>
 
-      <div class="auth-two-factor-view-actions">
+      <FormFooter>
         <p class="auth-two-factor-view-error" role="alert">{state.message}</p>
 
         <Button type="submit" variant="primary" block loading={state.busy}>Continue</Button>
-      </div>
+      </FormFooter>
     </form>
 
     <p e:if={links.signIn !== null}>

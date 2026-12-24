@@ -2,6 +2,7 @@ import "../../templates/form.css";
 import { Alert } from "@elements/ui/alert";
 import { Button } from "@elements/ui/button";
 import { Field } from "@elements/ui/field";
+import { FormFooter, FormSection } from "@elements/ui/form-section";
 import { Input } from "@elements/ui/input";
 import { PageHeader } from "@elements/ui/page-header";
 import { confirmSetup, turnOff } from "../../rpc";
@@ -117,7 +118,7 @@ function onTurnOff(state: SetupState): void {
       </div>
 
       <form class="auth-two-factor-view-form" onsubmit={() => onConfirm(state)}>
-        <div class="auth-two-factor-view-fields">
+        <FormSection>
           <Field label="Code" errors={state.errors} required>
             <Input name="code"
                    value={state.code}
@@ -125,13 +126,13 @@ function onTurnOff(state: SetupState): void {
                    autocomplete="one-time-code"
                    maxlength={6} />
           </Field>
-        </div>
+        </FormSection>
 
-        <div class="auth-two-factor-view-actions">
-        <p class="auth-two-factor-view-error" role="alert">{state.message}</p>
+        <FormFooter>
+          <p class="auth-two-factor-view-error" role="alert">{state.message}</p>
 
           <Button type="submit" variant="primary" block loading={state.busy}>Turn on two-factor</Button>
-        </div>
+        </FormFooter>
       </form>
     </div>
 
@@ -139,7 +140,7 @@ function onTurnOff(state: SetupState): void {
       <p>Two-factor is on. To turn it off, type a code from your app or a recovery code.</p>
 
       <form class="auth-two-factor-view-form" onsubmit={() => onTurnOff(state)}>
-        <div class="auth-two-factor-view-fields">
+        <FormSection>
           <Field label="Code" errors={state.errors} required>
             <Input name="code"
                    value={state.code}
@@ -148,13 +149,13 @@ function onTurnOff(state: SetupState): void {
                    autocapitalize="none"
                    spellcheck="false" />
           </Field>
-        </div>
+        </FormSection>
 
-        <div class="auth-two-factor-view-actions">
-        <p class="auth-two-factor-view-error" role="alert">{state.message}</p>
+        <FormFooter>
+          <p class="auth-two-factor-view-error" role="alert">{state.message}</p>
 
           <Button type="submit" variant="danger" block loading={state.busy}>Turn off two-factor</Button>
-        </div>
+        </FormFooter>
       </form>
     </div>
   </section>
