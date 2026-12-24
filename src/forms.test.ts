@@ -6,7 +6,7 @@ import { TwoFactor } from "./pages/two-factor/template";
 import loadTwoFactorSetup from "./pages/two-factor-setup";
 import { TwoFactorSetup } from "./pages/two-factor-setup/template";
 import { confirmSetup, sendCode, turnOff } from "./rpc";
-import { beginEnrollment, challenge, confirmEnrollment, isEnrolled } from "./services";
+import { beginEnrollment, challenge, confirmEnrollment, isEnrolled, verify } from "./services";
 import { stepAt, totp } from "./totp";
 
 /*
@@ -70,7 +70,10 @@ test("forms", () => {
   test("the form that turns two-factor off: the field is data.code, and the form turns it off", () => {
     const { user, secret } = enroll("off");
 
-    signIn(user.id);
+    // A user with two-factor on is signed in by a code, here the code of the step before this one.
+    const before = Date.now() - STEP;
+
+    verify(appCode(secret, before), challenge(user) ?? "", before);
 
     const data = loadTwoFactorSetup({} as Request, {} as Response);
 

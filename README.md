@@ -30,7 +30,11 @@ authTwoFactor.configure();
 ```
 
 A sign in asks for a code once the app passes the `afterPassword` hook under
-Hooks. Each user turns two-factor on for their own account.
+Hooks. Each user turns two-factor on for their own account. When its module
+loads, the package adds a guard with `guardSignIn` of `@elements/auth`: for
+a user with two-factor on, `auth.signIn` throws `AuthError` unless `verify`
+accepted a code in the same transaction, so a password alone signs that
+user in on no page, with or without the hook.
 
 ### Routes
 

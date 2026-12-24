@@ -1,5 +1,5 @@
 import { AuthError, NotFoundError, ValidationError, db } from "@elements/app";
-import { User, findUser, hashToken, newToken, signIn } from "@elements/auth";
+import { User, findUser, guardSignIn, hashToken, newToken, signIn } from "@elements/auth";
 import { authTwoFactorOptions } from "./configure";
 import { CHALLENGE_MINUTES, Enrollment, LOCK_MINUTES, MAX_FAILED_CODES, RECOVERY_CODE_COUNT } from "./models";
 import { matchingStep, newRecoveryCode, newSecret, normalizeRecoveryCode, otpauthUri } from "./totp";
@@ -381,6 +381,42 @@ export function pendingUserId(token: string): string | undefined {
   return row ? row.userId : undefined;
 }
 
+/*
+ * The name of the Postgres setting that holds the id of the user whose code
+ * verify has just accepted. It is set for the current transaction only, so
+ * it is on one connection, for one request, and ends with the transaction.
+ */
+const VERIFIED_SETTING = "authtwofactor.verified_user";
+
+/* Says, for the rest of the caller's transaction, whose code was accepted. "" says nobody's. */
+function markVerified(userId: string): void {
+  db.query`select set_config(${VERIFIED_SETTING}, ${userId}, true)`;
+}
+
+/*
+ * The package's sign-in guard, which auth's signIn asks before it starts a
+ * session. A user who has not turned two-factor on is allowed. A user who
+ * has is allowed only inside the transaction in which verify accepted
+ * their code. So a correct password alone never signs an enrolled user in,
+ * whether or not the app passed the `afterPassword` hook, and neither does
+ * any other code that calls signIn.
+ */
+function signInGuard(user: User): boolean {
+  if (!isEnrolled(user.id)) {
+    return true;
+  }
+
+  const row = db.query<{ verified: boolean | null }>`
+    select current_setting(${VERIFIED_SETTING}, true) = ${user.id}::text as verified
+  `.firstOrThrow();
+
+  return row.verified === true;
+}
+
+// Added when the module loads, so the guard holds in every process that
+// imports the package, whatever the app's setup passes.
+guardSignIn(signInGuard);
+
 /**
  * Checks a code from the app, or a recovery code, for the user a challenge
  * token is waiting for, then signs them in with auth's signIn and
@@ -421,7 +457,15 @@ export function verify(code: string, token: string, ms: number = Date.now()): Us
       throw new AuthError("Sign in again to get a new code page.");
     }
 
-    return signIn(userId);
+    // The sign-in guard allows this user for the rest of this transaction
+    // only: the code was correct and the challenge is used.
+    markVerified(userId);
+
+    try {
+      return signIn(userId);
+    } finally {
+      markVerified("");
+    }
   });
 
   if (!user) {
