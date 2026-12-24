@@ -55,16 +55,14 @@ export default function route(req: Request, res: Response) {
 ```
 
 ```ehtml app/pages/account/two-factor/template.ehtml
-import "#app/shared/styles/page.css";
+import "./style.css";
 import type { TwoFactorData } from "@elements/auth-two-factor/pages/two-factor";
 import { TwoFactor } from "@elements/auth-two-factor/pages/two-factor/template";
 
 <html lang="en" (
   data: TwoFactorData,
 )>
-  <head>
-    <title>{data.title}</title>
-  </head>
+  <head><title>{data.title}</title></head>
   <body>
     <TwoFactor
       {data}
@@ -75,6 +73,10 @@ import { TwoFactor } from "@elements/auth-two-factor/pages/two-factor/template";
     />
   </body>
 </html>
+```
+
+```css app/pages/account/two-factor/style.css
+@import "#app/shared/styles/page.css";
 ```
 
 The setup page is written the same way from `pages/two-factor-setup`, with
