@@ -30,6 +30,11 @@ authTwoFactor.configure();
 The package has no `authorize` hook. The setup page needs a signed-in user
 and throws `AuthError` without one.
 
+No sign in asks for a code until the app passes the `afterPassword` hook
+under Hooks. Each user turns two-factor on for their own account, and the
+package has no option that requires it of every user. It sends no code by
+email or text message: a code comes from the person's authenticator app.
+
 ### Routes
 
 These two pages work by themselves: the code page, which a person opens
@@ -136,6 +141,68 @@ The services scaffold shows this package in a full app:
 `apps/services/setup/packages.ts` and
 `apps/services/app/pages/account/two-factor/template.ehtml`.
 
+## Pages
+
+Each data type has a `title`.
+
+| Page folder | Tag | Data type | Links type | What `load` checks |
+|---|---|---|---|---|
+| `pages/two-factor` | `<TwoFactor>` | `TwoFactorData` | `TwoFactorLinks` | Whether `req.params.challenge`, the `challenge` value of the query or a `:challenge` part of the route, is a live challenge. The page is public. |
+| `pages/two-factor-setup` | `<TwoFactorSetup>` | `TwoFactorSetupData` | `TwoFactorSetupLinks` | `auth.requireUser()`, which throws `AuthError` (401) without a signed-in user. |
+
+| Links type | Member | Type | Where it leads | With `null` |
+|---|---|---|---|---|
+| `TwoFactorLinks` | `signIn` | `string \| null` | The app's sign-in page. | The page draws no link back to sign in. |
+| `TwoFactorLinks` | `afterSignIn` | `string` | Where a person goes once the code signed them in. | |
+| `TwoFactorSetupLinks` | `setup` | `string` | The setup page itself, which the page names after two-factor is turned off. | |
+
+The setup page shows the QR code, the secret as text and the `otpauth://`
+address, confirms with a code, and then shows the recovery codes once. For
+an enrolled user it turns two-factor off after a code.
+
+`QrCode` from `@elements/auth-two-factor/templates/qr-code` draws
+`qrRows(text)` as an SVG. Its attributes are `rows` and `label`.
+
+## Configuration
+
+`configure(opts?: AuthTwoFactorOptions, hooks?: AuthTwoFactorHooks): void`
+
+| Option | Type | Default | Meaning |
+|---|---|---|---|
+| `issuer` | `string` | `"App"` | The app's name, which an authenticator app shows with the code. |
+
+`AuthTwoFactorHooks` has no members. An app that sets `issuer` in an
+`authTwoFactor` section of `config.jsoc` passes the section with no cast:
+
+```ts setup/packages.ts
+import config from "#config";
+import * as authTwoFactor from "@elements/auth-two-factor";
+
+authTwoFactor.configure(config.authTwoFactor);
+```
+
+## API
+
+Each function has the `@server` build tag and is imported from
+`@elements/auth-two-factor`. A `userId` is a UUID.
+
+| Function | Result |
+|---|---|
+| `beginEnrollment(userId): { secret: string, uri: string }` | Makes the user's secret, in base32, and returns it with the `otpauth://` address. Returns the same secret until it is confirmed. |
+| `confirmEnrollment(userId, code): string[]` | Checks a code from the app and returns 10 recovery codes, this once. |
+| `isEnrolled(userId): boolean` | True when the user confirmed their setup. |
+| `disable(userId): void` | Removes the user's secret, recovery codes and challenges. |
+| `challenge(user): string \| undefined` | Takes the `User` of `@elements/auth` and reads its `id`. Undefined for a user who is not enrolled. For an enrolled user, the token of a new challenge. Signs nobody in. |
+| `verify(code, token): User` | Checks a code or a recovery code for the challenge token, marks the challenge used and calls `auth.signIn`, in one `db.tx()`. Throws `ValidationError` for a wrong code and `AuthError` for a token that is used, expired or unknown. |
+| `checkCode(userId, code): boolean` | Checks and uses up a code for an enrolled user, and counts a wrong one. Signs nobody in. |
+| `isLocked(userId): boolean` | True while the user's codes are locked. |
+| `pendingUserId(token): string \| undefined` | The user a challenge token is waiting for. |
+| `qrRows(text): string[]` | The QR code of a text: byte mode, error correction level M, up to 213 bytes. One string for each row, "1" for a dark module. |
+| `qrPath(rows, margin?): string` | The SVG path of those rows. |
+| `totp(secret, step, digits?): string` | The code for a base32 secret and a time step. |
+| `submitCode({ challenge, code }): void` | What the code form does: checks the code, or a recovery code, for the challenge token and signs the waiting user in. |
+| `submitSetup(userId, code): string[]`, `submitTurnOff(userId, code): void` | What the two setup forms do, for the user whose id is given. Neither reads the session. |
+
 ## Tables
 
 Schema `authTwoFactor`.
@@ -159,65 +226,3 @@ The package has no enum type.
 transaction that holds a lock on the user's row of `authTwoFactor.secrets`.
 Call it outside a `db.tx()` that is rolled back for a wrong code, because the
 rollback would undo the count.
-
-## Configuration
-
-`configure(opts?: AuthTwoFactorOptions, hooks?: AuthTwoFactorHooks): void`
-
-| Option | Type | Default | Meaning |
-|---|---|---|---|
-| `issuer` | `string` | `"App"` | The app's name, which an authenticator app shows with the code. |
-
-`AuthTwoFactorHooks` has no members. An app that sets `issuer` in an
-`authTwoFactor` section of `config.jsoc` passes the section with no cast:
-
-```ts setup/packages.ts
-import config from "#config";
-import * as authTwoFactor from "@elements/auth-two-factor";
-
-authTwoFactor.configure(config.authTwoFactor);
-```
-
-## Pages
-
-Each data type has a `title`.
-
-| Page folder | Tag | Data type | Links type | What `load` checks |
-|---|---|---|---|---|
-| `pages/two-factor` | `<TwoFactor>` | `TwoFactorData` | `TwoFactorLinks` | Whether `req.params.challenge`, the `challenge` value of the query or a `:challenge` part of the route, is a live challenge. The page is public. |
-| `pages/two-factor-setup` | `<TwoFactorSetup>` | `TwoFactorSetupData` | `TwoFactorSetupLinks` | `auth.requireUser()`, which throws `AuthError` (401) without a signed-in user. |
-
-| Links type | Member | Type | Where it leads | With `null` |
-|---|---|---|---|---|
-| `TwoFactorLinks` | `signIn` | `string \| null` | The app's sign-in page. | The page draws no link back to sign in. |
-| `TwoFactorLinks` | `afterSignIn` | `string` | Where a person goes once the code signed them in. | |
-| `TwoFactorSetupLinks` | `setup` | `string` | The setup page itself, which the page names after two-factor is turned off. | |
-
-The setup page shows the QR code, the secret as text and the `otpauth://`
-address, confirms with a code, and then shows the recovery codes once. For
-an enrolled user it turns two-factor off after a code.
-
-`QrCode` from `@elements/auth-two-factor/templates/qr-code` draws
-`qrRows(text)` as an SVG. Its attributes are `rows` and `label`.
-
-## API
-
-Each function has the `@server` build tag and is imported from
-`@elements/auth-two-factor`. A `userId` is a UUID.
-
-| Function | Result |
-|---|---|
-| `beginEnrollment(userId): { secret, uri }` | Makes the user's secret and returns it with the `otpauth://` address. Returns the same secret until it is confirmed. |
-| `confirmEnrollment(userId, code): string[]` | Checks a code from the app and returns 10 recovery codes, this once. |
-| `isEnrolled(userId): boolean` | True when the user confirmed their setup. |
-| `disable(userId): void` | Removes the user's secret, recovery codes and challenges. |
-| `challenge(user): string \| undefined` | Undefined for a user who is not enrolled. For an enrolled user, the token of a new challenge. |
-| `verify(code, token): User` | Checks a code or a recovery code for the challenge token, marks the challenge used and calls `auth.signIn`, in one `db.tx()`. Throws `ValidationError` for a wrong code and `AuthError` for a token that is used, expired or unknown. |
-| `checkCode(userId, code): boolean` | Checks and uses up a code for an enrolled user, and counts a wrong one. Signs nobody in. |
-| `isLocked(userId): boolean` | True while the user's codes are locked. |
-| `pendingUserId(token): string \| undefined` | The user a challenge token is waiting for. |
-| `qrRows(text): string[]` | The QR code of a text: byte mode, error correction level M, up to 213 bytes. One string for each row, "1" for a dark module. |
-| `qrPath(rows, margin?): string` | The SVG path of those rows. |
-| `totp(secret, step, digits?): string` | The code for a base32 secret and a time step. |
-| `submitCode(form): void` | What the code form does: checks the code and signs the waiting user in. |
-| `submitSetup(userId, code): string[]`, `submitTurnOff(userId, code): void` | What the two setup forms do, for the user whose id is given. Neither reads the session. |
