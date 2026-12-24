@@ -1,9 +1,12 @@
 import { ValidationError } from "@elements/app";
 
-/** What a code form of this package keeps while it is on screen. */
+/**
+ * What a code form of this package keeps while it is on screen. The value
+ * of the code field is not here: the field is bound to `data.code` of the
+ * page's data, so a test or a script fills the form by assigning to the
+ * page's data, as `$.data.code = "123456"`, and the form sends `data.code`.
+ */
 export interface CodeState {
-  code: string;
-
   /** The messages under the code field. */
   errors: string[];
 
@@ -15,7 +18,7 @@ export interface CodeState {
 }
 
 export function newCodeState(): CodeState {
-  return { code: "", errors: [], message: "", busy: false };
+  return { errors: [], message: "", busy: false };
 }
 
 /**

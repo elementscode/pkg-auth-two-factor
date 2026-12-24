@@ -96,8 +96,7 @@ The setup page is written the same way from `pages/two-factor-setup`, with
 
 The app connects the package to `@elements/auth-password` with that
 package's `afterPassword` hook. `challenge(user)` returns a challenge token
-for a user who has set two-factor up, and nothing for any other user, whom
-the password signs in.
+for a user who has set two-factor up, and nothing for any other user.
 
 ```ts setup/packages.ts
 authPassword.configure({}, {
@@ -119,14 +118,15 @@ nextStep: (challenge) => `/signin/verify?challenge=${challenge}`,
 
 | Links type | Member | Type | Where it leads |
 |---|---|---|---|
-| `TwoFactorLinks` | `signIn` | `string \| null` | The app's sign-in page. With `null` the page draws no link back to sign in. |
-| `TwoFactorLinks` | `afterSignIn` | `string` | The page a person goes to once the code signed them in. |
+| `TwoFactorLinks` | `signIn` | `string \| null` | The app's sign-in page. With `null` the page draws no such link. |
+| `TwoFactorLinks` | `afterSignIn` | `string` | Where a person goes once the code signed them in. |
 | `TwoFactorSetupLinks` | `setup` | `string` | The setup page itself. |
 
 The code page reads the challenge from `req.params.challenge`: the query
 `challenge` or a `:challenge` part of the route. The setup page shows the QR
-code and the secret, confirms with a code, and then shows the recovery codes
-once. For an enrolled user it turns two-factor off after a code.
+code and the secret, confirms with a code, and shows the recovery codes
+once. For an enrolled user it turns two-factor off after a code. A script
+fills the field through `$.data.code`.
 
 `QrCode` from `@elements/auth-two-factor/templates/qr-code` draws
 `qrRows(text)` as an SVG. Its attributes are `rows` and `label`.

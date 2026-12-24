@@ -12,10 +12,10 @@ function hrefs(page: string): string[] {
 }
 
 test("the readme's pages pass their links", () => {
-  const code = new ReadmeTwoFactor({ data: { title: "Enter Your Code", challenge: "t", valid: true } }).toHtml();
+  const code = new ReadmeTwoFactor({ data: { title: "Enter Your Code", challenge: "t", valid: true, code: "" } }).toHtml();
 
   const setup = new ReadmeTwoFactorSetup({
-    data: { title: "Two-Factor Sign In", enrolled: true, secret: "", qr: [] },
+    data: { title: "Two-Factor Sign In", enrolled: true, secret: "", qr: [], code: "" },
   }).toHtml();
 
   equal(hrefs(code), ["/account/sign-in"]);

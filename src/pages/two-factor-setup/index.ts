@@ -31,6 +31,13 @@ export interface TwoFactorSetupData {
    * when enrolled. The address itself holds the secret and is not page data.
    */
   qr: string[];
+
+  /**
+   * The value of the code field of the form the page shows, the one that
+   * turns two-factor on or the one that turns it off. `load` returns "",
+   * the field is bound to it, and the form sends it.
+   */
+  code: string;
 }
 
 /**
@@ -44,7 +51,7 @@ export default function load(req: Request, res: Response): TwoFactorSetupData {
   const title = "Two-Factor Sign In";
 
   if (isEnrolled(user.id)) {
-    return { title, enrolled: true, secret: "", qr: [] };
+    return { title, enrolled: true, secret: "", qr: [], code: "" };
   }
 
   const enrollment = beginEnrollment(user.id);
@@ -54,5 +61,6 @@ export default function load(req: Request, res: Response): TwoFactorSetupData {
     enrolled: false,
     secret: enrollment.secret,
     qr: qrRows(enrollment.uri),
+    code: "",
   };
 }

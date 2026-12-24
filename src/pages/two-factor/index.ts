@@ -26,6 +26,12 @@ export interface TwoFactorData {
 
   /** False when the token was used, has expired, or was never given. */
   valid: boolean;
+
+  /**
+   * The value of the code field. `load` returns "", the field is bound to
+   * it, and the form sends it with the challenge.
+   */
+  code: string;
 }
 
 /**
@@ -40,5 +46,6 @@ export default function load(req: Request, res: Response): TwoFactorData {
     title: "Enter Your Code",
     challenge: token,
     valid: pendingUserId(token) !== undefined,
+    code: "",
   };
 }

@@ -16,11 +16,11 @@ import type { TwoFactorData, TwoFactorLinks } from "./index";
  * the answer is in, so a person who comes back with the browser's Back
  * button finds a form they can submit.
  */
-function onSubmit(state: CodeState, challenge: string, links: TwoFactorLinks): void {
+function onSubmit(state: CodeState, data: TwoFactorData, links: TwoFactorLinks): void {
   state.busy = true;
 
   try {
-    sendCode({ challenge, code: state.code });
+    sendCode({ challenge: data.challenge, code: data.code });
     state.errors = [];
     state.message = "";
     state.busy = false;
@@ -36,7 +36,8 @@ function onSubmit(state: CodeState, challenge: string, links: TwoFactorLinks): v
  * says to sign in again. `data` is what the page's `load` returns. `links`
  * is the app's sign-in page and where a signed-in person goes, which the
  * app's page decides. With `links.signIn` null the link back to sign in is
- * not drawn.
+ * not drawn. The code field is bound to `data.code`, and the form sends it
+ * with `data.challenge`.
  */
 <TwoFactor (
   data: TwoFactorData,
@@ -48,14 +49,14 @@ function onSubmit(state: CodeState, challenge: string, links: TwoFactorLinks): v
 
     <Alert e:if={!data.valid} variant="warning" description="This page has expired. Sign in again to get a new one." />
 
-    <form e:if={data.valid} class="auth-two-factor-view-form" onsubmit={() => onSubmit(state, data.challenge, links)}>
+    <form e:if={data.valid} class="auth-two-factor-view-form" onsubmit={() => onSubmit(state, data, links)}>
       <FormSection>
         <Field label="Code"
                description="The 6 digit code from your authenticator app, or a recovery code."
                errors={state.errors}
                required>
           <Input name="code"
-                 value={state.code}
+                 value={data.code}
                  inputmode="text"
                  autocomplete="one-time-code"
                  autocapitalize="none"

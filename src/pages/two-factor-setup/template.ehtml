@@ -44,13 +44,13 @@ async function onCopy(state: SetupState, secret: string): Promise<void> {
   }
 }
 
-function onConfirm(state: SetupState): void {
+function onConfirm(state: SetupState, data: TwoFactorSetupData): void {
   state.busy = true;
 
   try {
-    state.recoveryCodes = confirmSetup(state.code);
+    state.recoveryCodes = confirmSetup(data.code);
     state.enrolled = true;
-    state.code = "";
+    data.code = "";
     state.errors = [];
     state.message = "";
     state.busy = false;
@@ -59,15 +59,15 @@ function onConfirm(state: SetupState): void {
   }
 }
 
-function onTurnOff(state: SetupState): void {
+function onTurnOff(state: SetupState, data: TwoFactorSetupData): void {
   state.busy = true;
 
   try {
-    turnOff(state.code);
+    turnOff(data.code);
     state.enrolled = false;
     state.turnedOff = true;
     state.recoveryCodes = [];
-    state.code = "";
+    data.code = "";
     state.errors = [];
     state.message = "";
     state.busy = false;
@@ -84,6 +84,8 @@ function onTurnOff(state: SetupState): void {
  * user: a form that turns two-factor off after a code. `data` is what the
  * page's `load` returns. `links` holds the address of this page, which the
  * app's page decides and the page names after two-factor is turned off.
+ * The code field of either form is bound to `data.code`, and the form
+ * sends it.
  */
 <TwoFactorSetup (
   data: TwoFactorSetupData,
@@ -117,11 +119,11 @@ function onTurnOff(state: SetupState): void {
         <p class="auth-two-factor-copied" role="status">{state.copied}</p>
       </div>
 
-      <form class="auth-two-factor-view-form" onsubmit={() => onConfirm(state)}>
+      <form class="auth-two-factor-view-form" onsubmit={() => onConfirm(state, data)}>
         <FormSection>
           <Field label="Code" errors={state.errors} required>
             <Input name="code"
-                   value={state.code}
+                   value={data.code}
                    inputmode="numeric"
                    autocomplete="one-time-code"
                    maxlength={6} />
@@ -139,11 +141,11 @@ function onTurnOff(state: SetupState): void {
     <div e:if={state.enrolled && state.recoveryCodes.length === 0} class="stack is-md">
       <p>Two-factor is on. To turn it off, type a code from your app or a recovery code.</p>
 
-      <form class="auth-two-factor-view-form" onsubmit={() => onTurnOff(state)}>
+      <form class="auth-two-factor-view-form" onsubmit={() => onTurnOff(state, data)}>
         <FormSection>
           <Field label="Code" errors={state.errors} required>
             <Input name="code"
-                   value={state.code}
+                   value={data.code}
                    inputmode="text"
                    autocomplete="one-time-code"
                    autocapitalize="none"
