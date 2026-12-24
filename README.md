@@ -2,7 +2,9 @@
 
 Two-factor authentication (2FA), a second step at sign in for the users of
 `@elements/auth`: a 6 digit code from an authenticator app, or a recovery
-code. It sends no code by email or text message.
+code. The code comes from the authenticator app on the person's phone.
+
+Its page: https://elements.dev/packages/@elements/auth-two-factor
 
 ## Integration
 
@@ -27,9 +29,8 @@ import * as authTwoFactor from "@elements/auth-two-factor";
 authTwoFactor.configure();
 ```
 
-The package has no hook of its own. No sign in asks for a code until the app
-passes the `afterPassword` hook under Hooks. Each user turns two-factor on
-for their own account.
+A sign in asks for a code once the app passes the `afterPassword` hook under
+Hooks. Each user turns two-factor on for their own account.
 
 ### Routes
 
