@@ -2,7 +2,6 @@ import "../../templates/form.css";
 import { Alert } from "@elements/ui/alert";
 import { Button } from "@elements/ui/button";
 import { Field } from "@elements/ui/field";
-import { FormFooter, FormSection } from "@elements/ui/form-section";
 import { Input } from "@elements/ui/input";
 import { PageHeader } from "@elements/ui/page-header";
 import { confirmSetup, turnOff } from "../../rpc";
@@ -74,8 +73,6 @@ function onTurnOff(state: SetupState): void {
   <section class="auth-two-factor-view stack is-lg">
     <PageHeader title={data.title} />
 
-    <Alert e:if={state.message} variant="danger" description={state.message} />
-
     <div e:if={state.recoveryCodes.length > 0} class="stack is-md">
       <Alert variant="success" role="status" title="Two-factor is on" description="Save these recovery codes. Each one signs you in once if you lose your app. They are not shown again." />
 
@@ -97,8 +94,8 @@ function onTurnOff(state: SetupState): void {
         <p class="auth-two-factor-uri"><a href={data.uri}>{data.uri}</a></p>
       </div>
 
-      <form onsubmit={() => onConfirm(state)}>
-        <FormSection>
+      <form class="auth-two-factor-view-form" onsubmit={() => onConfirm(state)}>
+        <div class="auth-two-factor-view-fields">
           <Field label="Code" errors={state.errors} required>
             <Input name="code"
                    value={state.code}
@@ -106,19 +103,21 @@ function onTurnOff(state: SetupState): void {
                    autocomplete="one-time-code"
                    maxlength={6} />
           </Field>
-        </FormSection>
+        </div>
 
-        <FormFooter>
+        <div class="auth-two-factor-view-actions">
+        <p class="auth-two-factor-view-error" role="alert">{state.message}</p>
+
           <Button type="submit" variant="primary" block loading={state.busy}>Turn on two-factor</Button>
-        </FormFooter>
+        </div>
       </form>
     </div>
 
     <div e:if={state.enrolled && state.recoveryCodes.length === 0} class="stack is-md">
       <p>Two-factor is on. To turn it off, type a code from your app or a recovery code.</p>
 
-      <form onsubmit={() => onTurnOff(state)}>
-        <FormSection>
+      <form class="auth-two-factor-view-form" onsubmit={() => onTurnOff(state)}>
+        <div class="auth-two-factor-view-fields">
           <Field label="Code" errors={state.errors} required>
             <Input name="code"
                    value={state.code}
@@ -127,11 +126,13 @@ function onTurnOff(state: SetupState): void {
                    autocapitalize="none"
                    spellcheck="false" />
           </Field>
-        </FormSection>
+        </div>
 
-        <FormFooter>
+        <div class="auth-two-factor-view-actions">
+        <p class="auth-two-factor-view-error" role="alert">{state.message}</p>
+
           <Button type="submit" variant="danger" block loading={state.busy}>Turn off two-factor</Button>
-        </FormFooter>
+        </div>
       </form>
     </div>
   </section>

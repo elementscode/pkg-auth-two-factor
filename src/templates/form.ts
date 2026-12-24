@@ -20,7 +20,7 @@ export function newCodeState(): CodeState {
 
 /**
  * Puts a thrown error on the form. A ValidationError with messages for the
- * code shows them under the field. Any other message shows above the form.
+ * code shows them under the field. Any other message shows over the button.
  */
 export function showError(state: CodeState, err: unknown): void {
   state.busy = false;

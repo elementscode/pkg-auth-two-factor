@@ -45,8 +45,8 @@ two-factor on or off.
 import twoFactor from "#app/pages/account/two-factor";
 import twoFactorSetup from "#app/pages/account/two-factor-setup";
 
-app.route("/account/two-factor", twoFactor);
-app.route("/account/two-factor/setup", twoFactorSetup);
+app.route("/signin/verify", twoFactor);
+app.route("/account/twofactor", twoFactorSetup);
 ```
 
 ```ts app/pages/account/two-factor/index.ts
@@ -74,7 +74,7 @@ import { TwoFactor } from "@elements/auth-two-factor/pages/two-factor/template";
     <TwoFactor
       {data}
       links={{
-        signIn: "/account/sign-in",
+        signIn: "/signin",
         afterSignIn: "/",
       }}
     />
@@ -104,7 +104,7 @@ import { TwoFactorSetup } from "@elements/auth-two-factor/pages/two-factor-setup
     <title>{data.title}</title>
   </head>
   <body>
-    <TwoFactorSetup {data} links={{ setup: "/account/two-factor/setup" }} />
+    <TwoFactorSetup {data} links={{ setup: "/account/twofactor" }} />
   </body>
 </html>
 ```
@@ -115,7 +115,7 @@ An app with no sign-in page of its own to name passes `signIn: null`.
 
 | Path | Label | Icon |
 |---|---|---|
-| `/account/two-factor/setup` | Two-Factor | `shield` |
+| `/account/twofactor` | Two-Factor | `shield` |
 
 ### Hooks
 
@@ -134,12 +134,12 @@ The address of the code page replaces `nextStep: null` in the `links` of the
 app's sign-in, sign-up and reset pages:
 
 ```ehtml app/pages/account/sign-in/template.ehtml
-nextStep: (challenge) => `/account/two-factor?challenge=${challenge}`,
+nextStep: (challenge) => `/signin/verify?challenge=${challenge}`,
 ```
 
 The services scaffold shows this package in a full app:
 `apps/services/setup/packages.ts` and
-`apps/services/app/pages/account/two-factor/template.ehtml`.
+`apps/services/app/pages/two-factor/template.ehtml`.
 
 ## Pages
 

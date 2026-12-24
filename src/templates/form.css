@@ -9,6 +9,39 @@
     margin-inline: auto;
   }
 
+  /* A form is one field and its button, with no rule and no band of
+     space between them. The field keeps one line under its control for
+     its message. */
+  .auth-two-factor-view-form {
+    display: flex;
+    flex-direction: column;
+    gap: 0;
+  }
+
+  .auth-two-factor-view-fields {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+    min-inline-size: 0;
+  }
+
+  .auth-two-factor-view-actions {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-1);
+    min-inline-size: 0;
+  }
+
+  /* The message for the whole form, on a line of its own over the submit
+     button. The line keeps its height while it is empty, so a message
+     never moves the button or the field. */
+  .auth-two-factor-view-error {
+    min-block-size: 1lh;
+    margin: 0;
+    color: var(--danger-ink);
+    font-size: var(--text-sm);
+  }
+
   .auth-two-factor-secret {
     font-family: var(--font-mono);
     letter-spacing: 0.08em;
