@@ -1,10 +1,18 @@
+![The two-factor setup page: a QR code to scan with an authenticator app, the key to type into the app by hand, and a field for the six digit code.](.github/auth-two-factor.png)
+
 # @elements/auth-two-factor
 
 Two-factor authentication (2FA), a second step at sign in for the users of
 `@elements/auth`: a 6 digit code from an authenticator app, or a recovery
 code. The code comes from the authenticator app on the person's phone.
 
-Its page: https://elements.dev/packages/@elements/auth-two-factor
+Install [Elements](https://elements.dev), then add this package to your app:
+
+```bash Terminal
+elements install @elements/auth-two-factor
+```
+
+Or tell your agent to add `@elements/auth-two-factor` to your app.
 
 ## Integration
 
